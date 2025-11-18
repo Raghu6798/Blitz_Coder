@@ -21,7 +21,7 @@ When given a backend framework and a use case, generate a realistic, production-
         ]
     )
     messages = prompt_template.format_messages(framework=framework, use_case=use_case)
-    # result = mistral_small.invoke(messages)
+    # result = gemini.invoke(messages)
     # match = re.search(tree_pattern, result.content, re.DOTALL)
     # tree_structure = match.group(1).strip() if match else result.content
     # show_info(f"Generated Project Structure: {tree_structure}")

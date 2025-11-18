@@ -78,7 +78,7 @@ Wrap your analysis in triple backticks as structured JSON with this format:
     messages = reasoning_prompt.format_messages(
         framework=framework, use_case=use_case, tree_structure=tree_structure
     )
-    # result = mistral_small.invoke(messages)
+    # result = gemini.invoke(messages)
     # match = re.search(r"```(?:json)?\s*([\s\S]*?)```", result.content, re.DOTALL)
     # plan = match.group(1).strip() if match else result.content
     # show_info("Architecture plan created!")

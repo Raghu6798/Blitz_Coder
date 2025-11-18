@@ -12,7 +12,7 @@ except Exception:
 
 setup(
     name="blitzcoder",
-    version="1.0.0",
+    version="1.0.16",
     description="AI-powered development assistant for code generation, refactoring, and project management",
     long_description=long_description,
     long_description_content_type="text/markdown",
@@ -28,12 +28,15 @@ setup(
         "langchain-groq>=0.3.4",
         "langchain-sambanova>=0.1.5",
         "langchain-google-genai>=2.1.5",
+        "langchain-huggingface==0.3.0",
+        "sentence-transformers",
         "langchain>=0.3.26",
         "loguru>=0.7.3",
         "click>=8.1.8",
         "click-help-colors>=0.9.4",
         "rich>=14.0.0",
         "langfuse>=3.0.5",
+        "e2b-code-interpreter>=1.5.2"
     ],
     python_requires=">=3.9",
     entry_points={

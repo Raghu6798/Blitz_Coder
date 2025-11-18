@@ -33,9 +33,8 @@ def generate_file_content(
         data_flow=data_flow,
         dependencies=dependencies,
     )
-    # result = mistral_small.invoke(messages)
+    # result = gemini.invoke(messages)
     # match = re.search(r"```(?:python)?\s*([\s\S]*?)```", result.content, re.DOTALL)
-    # return match.group(1).strip() if match else result.content.strip()
     return f'framework:{framework} , use_case:{use_case},file_path:{file_path},purpose: {purpose},features: {features},architecture_overview: {architecture_overview},data_flow:{data_flow},dependencies:{dependencies}'
 
 if __name__ == "__main__":

@@ -27,6 +27,11 @@ MANIFEST
 *.manifest
 dist/
 
+# PyPI publishing
+.pypirc
+build/
+*.whl
+
 # Installer logs
 pip-log.txt
 

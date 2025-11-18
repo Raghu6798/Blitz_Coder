@@ -21,7 +21,7 @@ from rich.progress import Progress, SpinnerColumn, BarColumn, TimeElapsedColumn
 from rich.text import Text
 from rich.table import Table
 from rich.live import Live
-import questionary
+
 
 
 from langgraph.graph import StateGraph, START, END, MessagesState
@@ -39,12 +39,12 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from dotenv import load_dotenv
 from loguru import logger
-from langchain_openai import OpenAIEmbeddings, ChatOpenAI
+
 
 from langchain_groq import ChatGroq
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_huggingface import HuggingFaceEmbeddings
 
-from config.settings import AgentSettings
 
 load_dotenv()
 
@@ -56,6 +56,15 @@ logger.add(
     if "INFO" in "{level}"
     else "<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{message}</cyan>",
 )
+model_name = "sentence-transformers/all-mpnet-base-v2"
+model_kwargs = {'device': 'cpu'}
+encode_kwargs = {'normalize_embeddings': False}
+hf = HuggingFaceEmbeddings(
+    model_name=model_name,
+    model_kwargs=model_kwargs,
+    encode_kwargs=encode_kwargs
+)
+
 
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 # @retry(
@@ -200,15 +209,18 @@ class AgentState(MessagesState):
     documents: list[str]
 
 
-# Semantic memory store for user memories, using Qwen3 embeddings
+# Semantic memory store for user memories, using Google Gemini embeddings
+
+model_name = "sentence-transformers/all-mpnet-base-v2"
+model_kwargs = {'device': 'cpu'}
 semantic_memory_store = InMemoryStore(
     index={
-        "embed": OpenAIEmbeddings(
-            base_url="https://api.novita.ai/v3/openai",
-            api_key=os.getenv("NOVITA_API_KEY"),
-            model="qwen/qwen3-embedding-8b",
-        ),
-        "dims": 4096,  # Qwen3 embedding dimension
+        "embed": HuggingFaceEmbeddings(
+    model_name=model_name,
+    model_kwargs=model_kwargs,
+    encode_kwargs=encode_kwargs
+),
+        "dims": 768,  # Google embedding dimension
         "fields": ["memory", "$"],  # Fields to embed
     }
 )
@@ -690,16 +702,35 @@ def generate_project_structure(framework: str, use_case: str) -> str:
             (
                 "system",
                 """You are a backend architecture expert. \
-When given a backend framework and a use case, generate a realistic, production-ready project folder structure.\n\nRequirements:\n- STRICTLY follow {framework} conventions and file extensions\n- Wrap output in triple backticks\n- NO explanations, just the folder structure\n- Include all necessary files for a production app\n- Medium-to-large scale application\n\nFramework: {framework}\nUse Case: {use_case}""",
+When given a backend framework and a use case, generate a realistic, production-ready project folder structure.
+
+CRITICAL CONSTRAINTS:
+- Keep the structure SIMPLE and PRACTICAL
+- Maximum 20-30 files total
+- Focus on core functionality only
+- NO duplicate directories or files
+- NO overly complex nested structures
+- Follow standard {framework} conventions
+- Include only essential files for a working application
+
+Requirements:
+- STRICTLY follow {framework} conventions and file extensions
+- Wrap output in triple backticks
+- NO explanations, just the folder structure
+- Include all necessary files for a basic production app
+- Small-to-medium scale application (NOT large enterprise)
+
+Framework: {framework}
+Use Case: {use_case}""",
             ),
             (
                 "user",
-                "Generate the complete folder structure for {framework} framework for {use_case}",
+                "Generate a simple, practical folder structure for {framework} framework for {use_case}",
             ),
         ]
     )
     messages = prompt_template.format_messages(framework=framework, use_case=use_case)
-    result = mistral_small.invoke(messages)
+    result = get_gemini_2_flash().invoke(messages)
     match = re.search(tree_pattern, result.content, re.DOTALL)
     tree_structure = match.group(1).strip() if match else result.content
     show_info(f"Generated Project Structure: {tree_structure}")
@@ -783,7 +814,7 @@ Wrap your analysis in triple backticks as structured JSON with this format:
     messages = reasoning_prompt.format_messages(
         framework=framework, use_case=use_case, tree_structure=tree_structure
     )
-    result = mistral_small.invoke(messages)
+    result = get_gemini_2_flash().invoke(messages)
     match = re.search(r"(?:json)?\s*([\s\S]*?)", result.content, re.DOTALL)
     plan = match.group(1).strip() if match else result.content
     show_info("Architecture plan created!")
@@ -809,7 +840,7 @@ def generate_folder_creation_script(tree_structure: str) -> str:
         ]
     )
     messages = folder_prompt.format_messages(tree_structure=tree_structure)
-    result = mistral_small.invoke(messages)
+    result = get_gemini_2_flash().invoke(messages)
     match = re.search(r"(?:python)?\s*([\s\S]*?)", result.content, re.DOTALL)
     code = match.group(1).strip() if match else result.content
     show_info("Folder creation script generated!")
@@ -848,7 +879,7 @@ def generate_file_content(
         data_flow=data_flow,
         dependencies=dependencies,
     )
-    result = mistral_small.invoke(messages)
+    result = get_gemini_2_flash().invoke(messages)
     match = re.search(r"(?:python)?\s*([\s\S]*?)", result.content, re.DOTALL)
     return match.group(1).strip() if match else result.content.strip()
 
@@ -1176,24 +1207,30 @@ def get_gemini_model():
         max_tokens=100000
     )
 
-CodeAgent = ChatGroq(
-    model="qwen-qwq-32b",
-    api_key=os.getenv("GROQ_API_KEY"),
-    temperature=0.2,
-    max_tokens=100000,
-    timeout=None,
-    max_retries=2,
-)
 
-gemini = get_gemini_model()
+# Global variable for cached Gemini 2.5 Flash model
+_gemini_2_flash = None
 
-mistral_small = ChatGroq(
-    api_key=os.getenv("GROQ_API_KEY"),
-    model="meta-llama/llama-4-maverick-17b-128e-instruct",
-)
+def get_gemini_2_flash():
+    """Get the initialized Gemini 2.5 Flash model"""
+    global _gemini_2_flash
+    if _gemini_2_flash is None:
+        api_key = os.getenv("GOOGLE_API_KEY")
+        if not api_key:
+            raise ValueError("GOOGLE_API_KEY environment variable is not set")
+        _gemini_2_flash = ChatGoogleGenerativeAI(
+            model="gemini-2.5-flash",
+            api_key=api_key,
+            max_tokens=100000
+        )
+    return _gemini_2_flash
 
 
-llm_with_tool = gemini.bind_tools(tools)
+
+# Remove module-level initialization to avoid import errors
+# gemini = get_gemini_model()
+# mistral_small = gemini
+# llm_with_tool = gemini.bind_tools(tools)
 
 
 def update_memory(state: AgentState, config: RunnableConfig, *, store: BaseStore):
@@ -1296,6 +1333,9 @@ def enhanced_tool_calling_llm(
     # Prepend SYSTEM_PROMPT
     messages = [SystemMessage(content=SYSTEM_PROMPT)] + messages
     
+    # Create model and bind tools when needed
+    gemini_model = get_gemini_model()
+    llm_with_tool = gemini_model.bind_tools(tools)
     response = llm_with_tool.invoke(messages)
 
     return {"messages": [response]}
@@ -1312,7 +1352,7 @@ builder.add_node("tools", ToolNode(tools))
 builder.add_edge(START, "enhanced_llm")
 
 builder.add_conditional_edges(
-    "enhanced_llm", tools_condition, {"tools": "tools", "_end_": "update_memory"}
+    "enhanced_llm", tools_condition, {"tools": "tools", "__end__": "update_memory"}
 )
 builder.add_edge("tools", "enhanced_llm")
 builder.add_edge("update_memory", END)

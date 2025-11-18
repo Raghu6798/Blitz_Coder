@@ -3,6 +3,7 @@ include LICENSE
 include requirements.txt
 include pyproject.toml
 include setup.py
+include build_and_publish.py
 
 recursive-include blitz_cli/config/templates *
 recursive-include blitz_cli/scripts *
@@ -12,4 +13,6 @@ global-exclude *.pyo
 global-exclude __pycache__
 global-exclude .git*
 global-exclude .DS_Store
-global-exclude *.egg-info 
+global-exclude *.egg-info
+global-exclude build/
+global-exclude dist/ 

@@ -20,7 +20,7 @@ def generate_folder_creation_script(tree_structure: str) -> str:
         ]
     )
     messages = folder_prompt.format_messages(tree_structure=tree_structure)
-    # result = mistral_small.invoke(messages)
+    # result = gemini.invoke(messages)
     # match = re.search(r"```(?:python)?\s*([\s\S]*?)```", result.content, re.DOTALL)
     # code = match.group(1).strip() if match else result.content
     # show_info("Folder creation script generated!")
