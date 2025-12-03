@@ -4,7 +4,7 @@
 
 > **AI-powered code agent and utilities for developers**
 
-![Blitzcode Banner](../assets/banner.png)
+<img width="1119" height="695" alt="image" src="https://github.com/user-attachments/assets/aaffec29-f224-4041-9e3d-8f11d1c4c49b" />
 
 ## Overview
 Blitzcode CLI is a powerful, AI-driven command-line tool that helps you scaffold, generate, inspect, and manage code projects at terminal speed. It leverages advanced language models and semantic memory to automate repetitive coding tasks, provide code explanations, refactor code, and much more—all from your terminal.
@@ -140,3 +140,4 @@ Pull requests are welcome! For major changes, please open an issue first to disc
 
 ## License
 [MIT](../LICENSE) 
+
