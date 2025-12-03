@@ -16,7 +16,7 @@ from langgraph.store.base import BaseStore
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.runnables import RunnableConfig
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-import os
+import requests
 import re
 import time
 import uuid
@@ -445,6 +445,8 @@ def windows_powershell_command(command: str) -> str:
     """
     return ps.run_command(command)
 
+@tool 
+def github
 
 @tool
 def inspect_a_file(path: str):
@@ -2030,7 +2032,6 @@ semantic_graph = builder.compile(checkpointer=checkpointer, store=semantic_memor
 
 
 def run_agent_with_memory(query: str, user_id: str = "default", thread_id: str = None):
-    """Run the agent with semantic memory"""
     if thread_id is None:
         thread_id = str(uuid.uuid4())
 
@@ -2041,18 +2042,15 @@ def run_agent_with_memory(query: str, user_id: str = "default", thread_id: str =
 
     output_buffer = ""
 
-    # Show progress bar while processing
     with Progress(
         SpinnerColumn(),
         "[progress.description]{task.description}",
         BarColumn(),
         TimeElapsedColumn(),
         console=console,
-        transient=True,  # This makes the progress bar disappear after completion
+        transient=True,
     ) as progress:
         task = progress.add_task("[cyan]Initializing AI agent...", total=None)
-
-        # Update progress to show memory retrieval
         progress.update(task, description="[yellow]Retrieving relevant memories...")
 
         for chunk, metadata in semantic_graph.stream(
@@ -2061,10 +2059,26 @@ def run_agent_with_memory(query: str, user_id: str = "default", thread_id: str =
             stream_mode="messages",
         ):
             if hasattr(chunk, "content") and chunk.content:
-                # Update progress when we start receiving content
                 if not output_buffer:
                     progress.update(task, description="[green]Receiving AI response...")
-                output_buffer += chunk.content  # Accumulate output
+                
+                # --- FIX: Handle both String and List content types ---
+                content = chunk.content
+                
+                if isinstance(content, str):
+                    output_buffer += content
+                elif isinstance(content, list):
+                    # If content is a list, iterate through items
+                    # (Common in multimodal responses or complex tool calls)
+                    for item in content:
+                        if isinstance(item, str):
+                            output_buffer += item
+                        elif isinstance(item, dict) and "text" in item:
+                            # Extract text from dictionary blocks usually found in LangChain content lists
+                            output_buffer += item["text"]
+                # ----------------------------------------------------
+  
+                
 
         # Stop the progress bar after processing is complete
         progress.stop()
