@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+  workflow_run:
+    workflows: ["CI"]
+    branches: [main]
+    types:
+      - completed
 
 permissions: {}
 
@@ -15,7 +20,7 @@ concurrency:
 jobs:
   create-release-tag:
     name: Increment patch version and create tag
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     permissions:
       actions: write
