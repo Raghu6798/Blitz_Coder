@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sys
-import traceback
 from typing import List, Optional
+
+from langchain_core.tools import tool
 
 from blitzcoder.llm import send_error_logs_to_agent
 from blitzcoder.platform_utils import (
@@ -15,9 +15,7 @@ from blitzcoder.platform_utils import (
     resolve_uvicorn_command,
     run_streaming_command,
 )
-from blitzcoder.ui import console, log_stream_line, show_error, show_info, show_success
-from langchain_core.tools import tool
-from rich.panel import Panel
+from blitzcoder.ui import log_stream_line, show_error, show_info
 
 ps = PersistentShell()
 

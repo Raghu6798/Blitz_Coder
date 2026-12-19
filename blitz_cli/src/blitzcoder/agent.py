@@ -5,11 +5,6 @@ from __future__ import annotations
 import uuid
 from typing import List, Optional
 
-from blitzcoder.common import LazyHuggingFaceEmbeddings, extract_text_content
-from blitzcoder.llm import DEFAULT_MODEL, get_gemini_model
-from blitzcoder.prompts import build_system_prompt
-from blitzcoder.tools import get_all_tools
-from blitzcoder.ui import console, print_agent_response
 from langchain_core.messages import (
     AIMessage,
     AIMessageChunk,
@@ -23,6 +18,12 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.store.base import BaseStore
 from langgraph.store.memory import InMemoryStore
 from rich.progress import BarColumn, Progress, SpinnerColumn, TimeElapsedColumn
+
+from blitzcoder.common import LazyHuggingFaceEmbeddings, extract_text_content
+from blitzcoder.llm import DEFAULT_MODEL, get_gemini_model
+from blitzcoder.prompts import build_system_prompt
+from blitzcoder.tools import get_all_tools
+from blitzcoder.ui import console, print_agent_response
 
 
 class AgentState(MessagesState):

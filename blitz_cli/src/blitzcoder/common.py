@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 from typing import Any, List
 
-from blitzcoder.platform_utils import suppress_noisy_ml_logs
 from dotenv import load_dotenv
 from langchain_core.embeddings import Embeddings
+
+from blitzcoder.platform_utils import suppress_noisy_ml_logs
 
 
 def safe_load_dotenv() -> bool:

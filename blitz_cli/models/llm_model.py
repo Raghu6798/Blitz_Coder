@@ -3,7 +3,6 @@ import warnings
 from enum import Enum
 from typing import Any, Dict, List, Optional, Union
 
-from config.settings import AgentSettings
 from dotenv import load_dotenv
 from langchain_ai21 import ChatAI21
 from langchain_anthropic import ChatAnthropic
@@ -23,6 +22,8 @@ from langchain_openai import ChatOpenAI
 from langchain_sambanova import ChatSambaNova
 from langchain_together.llms import Together
 from pydantic import BaseModel, Field, field_validator
+
+from config.settings import AgentSettings
 
 load_dotenv()
 
@@ -703,6 +704,7 @@ class LLMModelManager(BaseModel):
         if model_name not in self.registry.models:
             raise ValueError(f"Model '{model_name}' not found in registry")
 
+        config = self.registry.models[model_name]
         return {
             "name": model_name,
             "provider": config.provider.value,

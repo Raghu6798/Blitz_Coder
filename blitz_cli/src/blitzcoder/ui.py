@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import os
 
+from rich.console import Console, Group
+from rich.panel import Panel
+from rich.text import Text
+
 from blitzcoder.common import safe_load_dotenv
 from blitzcoder.platform_utils import (
     configure_utf8_console,
     get_panel_width,
     normalize_path,
 )
-from rich.console import Console, Group
-from rich.panel import Panel
-from rich.text import Text
 
 safe_load_dotenv()
 configure_utf8_console()

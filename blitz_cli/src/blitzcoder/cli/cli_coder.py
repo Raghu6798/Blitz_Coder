@@ -9,6 +9,9 @@ import uuid
 from typing import Any, Optional
 
 import click
+from rich.panel import Panel
+from rich.prompt import Prompt
+
 from blitzcoder.ui import (
     console,
     print_welcome_banner,
@@ -16,8 +19,6 @@ from blitzcoder.ui import (
     show_info,
     show_success,
 )
-from rich.panel import Panel
-from rich.prompt import Prompt
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "AgentState": ("blitzcoder.agent", "AgentState"),

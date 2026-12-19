@@ -6,8 +6,6 @@ import os
 import sys
 from typing import List, Optional
 
-from blitzcoder.common import extract_text_content, safe_load_dotenv
-from blitzcoder.ui import console, show_error, show_info, show_success
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI
 from rich.panel import Panel
@@ -18,6 +16,9 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential,
 )
+
+from blitzcoder.common import extract_text_content, safe_load_dotenv
+from blitzcoder.ui import console, show_error, show_info, show_success
 
 try:
     from google.api_core import exceptions as google_exceptions

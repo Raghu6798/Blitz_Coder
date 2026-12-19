@@ -6,10 +6,11 @@ import os
 import re
 from typing import List
 
-from blitzcoder.platform_utils import normalize_path, safe_relpath
-from blitzcoder.ui import console, show_error, show_info
 from langchain_core.tools import tool
 from rich.tree import Tree
+
+from blitzcoder.platform_utils import normalize_path, safe_relpath
+from blitzcoder.ui import console, show_error, show_info
 
 
 @tool
