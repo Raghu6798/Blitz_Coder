@@ -19,7 +19,7 @@ from langchain_mistralai import ChatMistralAI
 from langchain_nvidia_ai_endpoints import ChatNVIDIA
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
-from langchain_sambanova import ChatSambaNova
+from langchain_sambanova import ChatSambaNovaCloud
 from langchain_together.llms import Together
 from pydantic import BaseModel, Field, field_validator
 
@@ -556,7 +556,7 @@ class LLMModelManager(BaseModel):
                 )
 
             elif config.provider == Provider.SAMBANOVA:
-                return ChatSambaNova(
+                return ChatSambaNovaCloud(
                     model=config.model_name,
                     sambanova_api_key=config.api_key,
                     **common_params,

@@ -29,6 +29,7 @@ setup(
         "langchain-groq>=0.3.4",
         "langchain-sambanova>=0.1.5",
         "langchain-google-genai>=2.1.5",
+        "pydantic-settings>=2.0.0",
         "langchain-huggingface==0.3.0",
         "sentence-transformers",
         "langchain>=0.3.26",

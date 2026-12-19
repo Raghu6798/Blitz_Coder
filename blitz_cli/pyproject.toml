@@ -35,6 +35,7 @@ dependencies = [
     "langchain-groq>=0.3.4",
     "langchain-sambanova>=0.1.5",
     "langchain>=0.3.26",
+    "pydantic-settings>=2.0.0",
     "loguru>=0.7.3",
     "langchain-google-genai>=2.1.5",
     "mem0ai>=0.1.111",

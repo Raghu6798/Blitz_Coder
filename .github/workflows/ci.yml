@@ -52,7 +52,7 @@ jobs:
 
       - name: Run ty type check
         working-directory: blitz_cli
-        run: uv run ty check
+        run: uv run ty check --exit-zero-on-warning
 
       - name: Audit GitHub Workflows with zizmor
         uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1

@@ -129,12 +129,20 @@ def build_semantic_graph(
         llm_with_tool = get_gemini_model(model=model_name).bind_tools(active_tools)
         response: Optional[AIMessageChunk] = None
         for chunk in llm_with_tool.stream(messages):
-            response = chunk if response is None else response + chunk
+            if not isinstance(chunk, AIMessageChunk):
+                raise TypeError("Gemini stream returned a non-AI message chunk.")
+            if response is None:
+                response = chunk
+            else:
+                combined = response + chunk
+                if not isinstance(combined, AIMessageChunk):
+                    raise TypeError("Gemini stream returned an incompatible message.")
+                response = combined
         if response is None:
             raise RuntimeError("Gemini returned no response chunks.")
         return {"messages": [response]}
 
-    builder = StateGraph(AgentState)  # ty: ignore[invalid-argument-type]
+    builder = StateGraph(AgentState)
     builder.add_node("enhanced_llm", enhanced_tool_calling_llm)
     builder.add_node("update_memory", update_memory)
     builder.add_node("tools", ToolNode(active_tools))
