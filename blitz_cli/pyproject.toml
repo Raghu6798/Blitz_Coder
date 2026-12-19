@@ -21,13 +21,12 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Software Development :: Code Generators",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "python-dotenv>=0.0.1",
     "langgraph>=0.4.9",
@@ -46,6 +45,9 @@ dependencies = [
     "huggingface-hub>=0.33.1",
     "sentence-transformers>=5.6.0",
     "tenacity>=8.0.0",
+    "pywin32>=312; sys_platform == 'win32'",
+    "win32-setctime>=1.2.1; sys_platform == 'win32'",
+    "filelock>=4.2.1",
 ]
 
 [project.optional-dependencies]
