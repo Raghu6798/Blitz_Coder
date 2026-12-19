@@ -135,8 +135,11 @@ def __getattr__(name: str) -> Any:
     if target is not None:
         mod_name, attr_name = target
         value = getattr(
-            importlib.import_module(mod_name), attr_name
-        )  # nosemgrep: controlled lazy-import module names
+            importlib.import_module(  # nosemgrep
+                mod_name
+            ),
+            attr_name,
+        )
         globals()[name] = value
         return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

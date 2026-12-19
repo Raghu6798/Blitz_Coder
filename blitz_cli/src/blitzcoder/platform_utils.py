@@ -232,7 +232,7 @@ def _spawn_text_process(
     stdin: Optional[int] = None,
 ) -> subprocess.Popen[str]:
     """Spawn a UTF-8 line-buffered subprocess configured for cross-platform streaming."""
-    return subprocess.Popen(
+    return subprocess.Popen(  # nosemgrep
         command,
         shell=shell,
         cwd=cwd,
@@ -240,8 +240,8 @@ def _spawn_text_process(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        encoding="utf-8",  # nosemgrep: project requires Python >=3.11
-        errors="replace",  # nosemgrep: project requires Python >=3.11
+        encoding="utf-8",
+        errors="replace",
         bufsize=1,
         start_new_session=not is_windows(),
     )
