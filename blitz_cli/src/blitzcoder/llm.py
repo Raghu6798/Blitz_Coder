@@ -160,7 +160,6 @@ def setup_api_keys() -> None:
         sys.exit(1)
 
 
-
 def send_error_logs_to_agent(error_logs: List[str]) -> None:
     """Send captured error logs to Gemini for diagnostics and resolution hints."""
     if not error_logs:

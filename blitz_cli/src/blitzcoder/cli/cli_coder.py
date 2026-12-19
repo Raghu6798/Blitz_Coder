@@ -182,12 +182,8 @@ def chat(google_api_key: Optional[str]) -> None:
 
     try:
         while True:
-            console.rule(
-                "[bold orange1]Your query[/bold orange1]", style="orange1"
-            )
-            query = Prompt.ask(
-                "[bold orange1]›[/bold orange1]", console=console
-            )
+            console.rule("[bold orange1]Your query[/bold orange1]", style="orange1")
+            query = Prompt.ask("[bold orange1]›[/bold orange1]", console=console)
             console.rule(style="orange1")
             if query.lower() in {"bye", "exit"}:
                 show_info("Exiting interactive agent loop.")
