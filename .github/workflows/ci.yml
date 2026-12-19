@@ -149,3 +149,16 @@ jobs:
             semgrep/semgrep:1.183.0 \
             semgrep scan --config auto --error --exclude tests /src
 
+  dispatch-release:
+    name: Dispatch Release to PyPI
+    needs: [fast-checks, test-and-build, security-sast]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Dispatch release workflow
+        run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
