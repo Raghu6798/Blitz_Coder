@@ -242,7 +242,7 @@ python-dotenv==1.1.1
     # via blitzcoder (pyproject.toml)
 pytz==2025.2
     # via mem0ai
-pywin32==310 ; sys_platform == "win32"
+pywin32==312 ; sys_platform == "win32"
     # via portalocker
 pyyaml==6.0.2
     # via
