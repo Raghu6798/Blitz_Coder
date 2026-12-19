@@ -10,12 +10,13 @@ This guide will help you publish the BlitzCoder package to PyPI (Python Package 
 
 ## Automated publishing with GitHub Actions (recommended)
 
-The `Release to PyPI` workflow increments the patch version from the higher of the current package version and the highest stable version tag, commits the updated metadata, creates a `v*` tag, and dispatches the release checks. It publishes only after lint, tests, build, and security checks pass. Publishing uses PyPI Trusted Publishing, so no PyPI API token needs to be stored in GitHub.
+The `Release to PyPI` workflow increments the patch version from the higher of the current package version and the highest stable version tag, commits the updated metadata, creates a `v*` tag, and dispatches the release checks. It publishes only after lint, tests, build, and security checks pass. Publishing uses PyPI Trusted Publishing (OIDC), so no PyPI API token needs to be stored in GitHub.
 
 ### Configure PyPI Trusted Publishing
 
-In the PyPI project's **Publishing** settings, add a GitHub Actions trusted publisher with:
+In PyPI's **Publishing** settings (or **Your projects → Publishing → Add a new pending publisher** for a brand-new package), add a GitHub Actions publisher with:
 
+- **PyPI Project Name:** `blitzcoder-ai`
 - **Owner:** `Raghu6798`
 - **Repository:** `Blitz_Coder`
 - **Workflow:** `release.yml`
@@ -86,7 +87,7 @@ python -m build
 python -m twine upload --repository testpypi dist/*
 
 # Test installation from TestPyPI
-pip install --index-url https://test.pypi.org/simple/ blitzcoder
+pip install --index-url https://test.pypi.org/simple/ blitzcoder-ai
 ```
 
 ## Step 5: Publish to PyPI
@@ -100,7 +101,7 @@ python -m twine upload dist/*
 
 ```bash
 # Install from PyPI
-pip install blitzcoder
+pip install blitzcoder-ai
 
 # Test the CLI
 blitzcoder --help
@@ -108,7 +109,7 @@ blitzcoder --help
 
 ## Package Information
 
-- **Package Name**: `blitzcoder`
+- **Package Name**: `blitzcoder-ai`
 - **Version**: Automatically incremented from the current package version or latest stable version tag
 - **Description**: AI-Powered Development Assistant
 - **Author**: BlitzCoder Team

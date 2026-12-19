@@ -2,14 +2,24 @@
 
 from __future__ import annotations
 
+import threading
+import time
 import uuid
-from typing import List, Optional
+from dataclasses import dataclass
+from typing import Any, List, Optional
 
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import (
     AIMessage,
     AIMessageChunk,
     HumanMessage,
     SystemMessage,
+)
+from langchain_core.outputs import (
+    ChatGeneration,
+    ChatGenerationChunk,
+    GenerationChunk,
+    LLMResult,
 )
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
@@ -17,13 +27,32 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.store.base import BaseStore
 from langgraph.store.memory import InMemoryStore
-from rich.progress import BarColumn, Progress, SpinnerColumn, TimeElapsedColumn
+from rich.live import Live
+from rich.spinner import Spinner
+from rich.table import Table
+from rich.text import Text
 
+from blitzcoder import ui as _ui
 from blitzcoder.common import LazyHuggingFaceEmbeddings, extract_text_content
 from blitzcoder.llm import DEFAULT_MODEL, get_gemini_model
+from blitzcoder.platform_utils import get_panel_width
 from blitzcoder.prompts import build_system_prompt
 from blitzcoder.tools import get_all_tools
-from blitzcoder.ui import console, print_agent_response
+from blitzcoder.ui import (
+    ResponseMetrics,
+    build_agent_response_panel,
+    console,
+    print_agent_response,
+    print_response_metrics,
+    show_info,
+)
+
+_DEFAULT_CONSOLE = console
+
+
+def _active_console():
+    """Return the active Rich Console, honoring patches to either ui.console or agent.console."""
+    return _ui.console if console is _DEFAULT_CONSOLE else console
 
 
 class AgentState(MessagesState):
@@ -41,6 +70,378 @@ semantic_memory_store = InMemoryStore(
         "fields": ["memory", "$"],
     }
 )
+
+
+@dataclass
+class _RunTiming:
+    """Timing and token counters for a single LLM invocation."""
+
+    started_at: float
+    first_output_at: Optional[float] = None
+    first_text_at: Optional[float] = None
+    last_output_at: Optional[float] = None
+    ended_at: Optional[float] = None
+    first_chunk_tokens: int = 0
+    streamed_tokens: int = 0
+    final_output_tokens: Optional[int] = None
+    saw_text: bool = False
+
+
+def _extract_output_tokens(message: Any) -> int:
+    """Extract output token count from LangChain usage/response metadata when present."""
+    usage = getattr(message, "usage_metadata", None)
+    if isinstance(usage, dict):
+        out_tokens = usage.get("output_tokens")
+        if isinstance(out_tokens, (int, float)) and out_tokens > 0:
+            return int(out_tokens)
+
+    resp_meta = getattr(message, "response_metadata", None)
+    if isinstance(resp_meta, dict):
+        token_usage = resp_meta.get("token_usage") or resp_meta.get("usage")
+        if isinstance(token_usage, dict):
+            for key in ("completion_tokens", "output_tokens", "candidates_token_count"):
+                val = token_usage.get(key)
+                if isinstance(val, (int, float)) and val > 0:
+                    return int(val)
+    return 0
+
+
+def _has_nonempty_thinking(content: Any) -> bool:
+    """Return True if multimodal block content contains a non-empty thinking block."""
+    if isinstance(content, list):
+        return any(
+            isinstance(item, dict)
+            and item.get("type") == "thinking"
+            and bool(item.get("thinking"))
+            for item in content
+        )
+    return False
+
+
+def _run_token_count(run: _RunTiming) -> int:
+    """Return authoritative token count from LLM end metadata or streamed deltas."""
+    return (
+        run.final_output_tokens
+        if run.final_output_tokens is not None
+        else run.streamed_tokens
+    )
+
+
+def _resolve_token_count(
+    primary_tokens: int, fallback_tokens: int, output_text: str
+) -> tuple[int, bool]:
+    """Resolve final output token count, falling back to a ~4 chars/token estimate."""
+    if primary_tokens > 0:
+        return primary_tokens, False
+    if fallback_tokens > 0:
+        return fallback_tokens, False
+    stripped = output_text.strip()
+    if stripped:
+        return max(1, (len(stripped) + 3) // 4), True
+    return 0, False
+
+
+def _compute_runs_tps(
+    text_runs: list[_RunTiming],
+    *,
+    raw_tokens: int,
+    is_estimated: bool,
+    now: float,
+) -> tuple[float, float]:
+    """Compute (tps, active_generation_duration_s) across text-producing LLM runs."""
+    if is_estimated:
+        decode_s = sum(
+            run.last_output_at - run.first_output_at
+            for run in text_runs
+            if run.first_output_at is not None
+            and run.last_output_at is not None
+            and run.last_output_at > run.first_output_at
+        )
+        duration = (
+            decode_s
+            if decode_s >= 0.05
+            else sum(
+                max((run.ended_at or run.last_output_at or now) - run.started_at, 1e-6)
+                for run in text_runs
+            )
+        )
+        tps = raw_tokens / max(duration, 1e-6) if raw_tokens > 0 else 0.0
+        return tps, duration
+
+    tps_tokens = 0
+    duration = 0.0
+    for run in text_runs:
+        run_tokens = _run_token_count(run)
+        decode_s = (
+            run.last_output_at - run.first_output_at
+            if run.first_output_at is not None and run.last_output_at is not None
+            else 0.0
+        )
+        if decode_s >= 0.05 and run_tokens > run.first_chunk_tokens:
+            tps_tokens += run_tokens - run.first_chunk_tokens
+            duration += decode_s
+        else:
+            call_end = run.ended_at or run.last_output_at or now
+            tps_tokens += run_tokens
+            duration += max(call_end - run.started_at, 1e-6)
+
+    tps = tps_tokens / max(duration, 1e-6) if raw_tokens > 0 else 0.0
+    return tps, duration
+
+
+class _ResponseTracker(BaseCallbackHandler):
+    """Thread-safe callback tracker capturing live status, TTFT (ms), and TPS."""
+
+    def __init__(self, turn_start: float) -> None:
+        super().__init__()
+        self.turn_start = turn_start
+        self._lock = threading.Lock()
+        self._runs: dict[Any, _RunTiming] = {}
+        self._completed_text_runs: list[_RunTiming] = []
+        self._status = "Preparing context and waiting for Gemini..."
+        self._output_text = ""
+        self._first_response_ttft_ms: Optional[float] = None
+        self._response_finished_at: Optional[float] = None
+
+    def on_chain_start(
+        self,
+        serialized: dict[str, Any],
+        inputs: dict[str, Any],
+        *,
+        metadata: Optional[dict[str, Any]] = None,
+        **kwargs: Any,
+    ) -> Any:
+        if not isinstance(metadata, dict):
+            return
+        node = metadata.get("langgraph_node")
+        with self._lock:
+            if node == "enhanced_llm" and not self._output_text:
+                self._status = "Preparing context and waiting for Gemini..."
+            elif node == "update_memory":
+                self._status = "Saving memory..."
+                if self._response_finished_at is None and (
+                    self._completed_text_runs or self._output_text
+                ):
+                    self._response_finished_at = time.perf_counter()
+
+    def on_chat_model_start(
+        self,
+        serialized: dict[str, Any],
+        messages: list[list[Any]],
+        *,
+        run_id: Any,
+        **kwargs: Any,
+    ) -> Any:
+        now = time.perf_counter()
+        with self._lock:
+            self._runs[run_id] = _RunTiming(started_at=now)
+            if not self._output_text:
+                self._status = "Waiting for Gemini response..."
+
+    def on_tool_start(
+        self,
+        serialized: dict[str, Any],
+        input_str: str,
+        *,
+        run_id: Any,
+        **kwargs: Any,
+    ) -> Any:
+        tool_name = (serialized or {}).get("name") or "tool"
+        with self._lock:
+            self._status = f"Running tool: {tool_name}..."
+
+    def on_tool_end(self, output: Any, *, run_id: Any, **kwargs: Any) -> Any:
+        with self._lock:
+            self._status = "Waiting for Gemini response..."
+
+    def on_tool_error(self, error: BaseException, *, run_id: Any, **kwargs: Any) -> Any:
+        with self._lock:
+            self._status = "Waiting for Gemini response..."
+
+    def on_llm_new_token(
+        self,
+        token: str | list[str | dict[str, Any]],
+        *,
+        chunk: Optional[GenerationChunk | ChatGenerationChunk] = None,
+        run_id: Any,
+        **kwargs: Any,
+    ) -> Any:
+        now = time.perf_counter()
+        msg = chunk.message if isinstance(chunk, ChatGenerationChunk) else None
+        visible_text = (
+            extract_text_content(msg.content)
+            if msg is not None
+            else extract_text_content(token)
+        )
+        has_thinking = (
+            _has_nonempty_thinking(getattr(msg, "content", None))
+            if msg is not None
+            else False
+        )
+        chunk_tokens = _extract_output_tokens(msg) if msg is not None else 0
+
+        with self._lock:
+            run = self._runs.get(run_id)
+            if run is None:
+                run = _RunTiming(started_at=self.turn_start)
+                self._runs[run_id] = run
+
+            if visible_text or has_thinking or chunk_tokens > 0:
+                if run.first_output_at is None:
+                    run.first_output_at = now
+                    run.first_chunk_tokens = chunk_tokens
+                run.last_output_at = now
+                run.streamed_tokens += chunk_tokens
+
+            if visible_text:
+                run.saw_text = True
+                if run.first_text_at is None:
+                    run.first_text_at = now
+                if self._first_response_ttft_ms is None:
+                    self._first_response_ttft_ms = max(
+                        0.0, (run.first_text_at - run.started_at) * 1000.0
+                    )
+                self._status = "Streaming..."
+
+    def on_llm_end(self, response: LLMResult, *, run_id: Any, **kwargs: Any) -> Any:
+        now = time.perf_counter()
+        gen_tokens = 0
+        if response.generations and response.generations[0]:
+            gen = response.generations[0][0]
+            if isinstance(gen, ChatGeneration):
+                gen_tokens = _extract_output_tokens(gen.message)
+
+        with self._lock:
+            run = self._runs.pop(run_id, None)
+            if run is not None:
+                run.ended_at = now
+                if gen_tokens > 0:
+                    run.final_output_tokens = gen_tokens
+                if run.saw_text:
+                    self._completed_text_runs.append(run)
+                    self._response_finished_at = run.last_output_at or now
+
+    def on_llm_error(self, error: BaseException, *, run_id: Any, **kwargs: Any) -> Any:
+        with self._lock:
+            self._runs.pop(run_id, None)
+
+    def set_stream_progress(
+        self, output_text: str, fallback_first_text_at: Optional[float]
+    ) -> None:
+        """Update the live streamed text buffer and fallback TTFT for non-callback mocks."""
+        with self._lock:
+            self._output_text = output_text
+            if (
+                self._first_response_ttft_ms is None
+                and fallback_first_text_at is not None
+            ):
+                self._first_response_ttft_ms = max(
+                    0.0, (fallback_first_text_at - self.turn_start) * 1000.0
+                )
+            if output_text and self._status not in {"Saving memory..."}:
+                self._status = "Streaming..."
+
+    def snapshot(self) -> tuple[str, str, Optional[float]]:
+        """Return a thread-safe snapshot of (status, output_text, ttft_ms)."""
+        with self._lock:
+            return self._status, self._output_text, self._first_response_ttft_ms
+
+    def finalize(
+        self,
+        output_text: str,
+        *,
+        fallback_first_text_at: Optional[float],
+        fallback_last_text_at: Optional[float],
+        fallback_tokens: int,
+    ) -> Optional[ResponseMetrics]:
+        """Compute final TTFT (ms) and TPS metrics for the generated response."""
+        now = time.perf_counter()
+        with self._lock:
+            text_runs = list(self._completed_text_runs)
+            text_runs.extend(
+                open_run for open_run in self._runs.values() if open_run.saw_text
+            )
+            finished_at = self._response_finished_at
+
+        if text_runs:
+            first_run = text_runs[0]
+            first_text_at = first_run.first_text_at or fallback_first_text_at or now
+            ttft_ms = max(0.0, (first_text_at - first_run.started_at) * 1000.0)
+            raw_tokens, is_estimated = _resolve_token_count(
+                sum(_run_token_count(run) for run in text_runs),
+                fallback_tokens,
+                output_text,
+            )
+            tps, tps_duration = _compute_runs_tps(
+                text_runs,
+                raw_tokens=raw_tokens,
+                is_estimated=is_estimated,
+                now=now,
+            )
+            end_ref = (
+                finished_at
+                or text_runs[-1].last_output_at
+                or text_runs[-1].ended_at
+                or now
+            )
+            total_time_s = max(end_ref - self.turn_start, 1e-6)
+            return ResponseMetrics(
+                ttft_ms=ttft_ms,
+                tps=tps,
+                output_tokens=raw_tokens,
+                generation_time_s=tps_duration,
+                total_time_s=total_time_s,
+                is_estimated=is_estimated,
+            )
+
+        raw_tokens, is_estimated = _resolve_token_count(0, fallback_tokens, output_text)
+        if raw_tokens <= 0:
+            return None
+
+        first_at = fallback_first_text_at or now
+        last_at = fallback_last_text_at or first_at
+        ttft_ms = max(0.0, (first_at - self.turn_start) * 1000.0)
+        decode_s = last_at - first_at
+        total_time_s = max(last_at - self.turn_start, 1e-6)
+        tps_duration = decode_s if decode_s >= 0.05 else total_time_s
+        tps = raw_tokens / max(tps_duration, 1e-6)
+        return ResponseMetrics(
+            ttft_ms=ttft_ms,
+            tps=tps,
+            output_tokens=raw_tokens,
+            generation_time_s=tps_duration,
+            total_time_s=total_time_s,
+            is_estimated=is_estimated,
+        )
+
+
+class _AgentLiveDisplay:
+    """Rich Live renderable showing status spinner or streaming Markdown panel."""
+
+    def __init__(self, tracker: _ResponseTracker, active_console) -> None:
+        self._tracker = tracker
+        self._console = active_console
+        self._spinner = Spinner("dots", style="orange1")
+
+    def __rich__(self):
+        status, output_text, ttft_ms = self._tracker.snapshot()
+        elapsed_s = max(0.0, time.perf_counter() - self._tracker.turn_start)
+        if not output_text.strip():
+            label = Text()
+            label.append(status, style="yellow")
+            label.append(f" ({elapsed_s:.1f}s)", style="dim")
+            self._spinner.text = label
+            return self._spinner
+
+        subtitle_parts = []
+        if ttft_ms is not None:
+            subtitle_parts.append(f"[cyan]TTFT:[/cyan] [bold]{ttft_ms:.1f} ms[/bold]")
+        subtitle_parts.append(f"[dim]{status} ({elapsed_s:.1f}s)[/dim]")
+        return build_agent_response_panel(
+            output_text,
+            subtitle=" [dim]•[/dim] ".join(subtitle_parts),
+            panel_width=get_panel_width(self._console, max_width=140),
+        )
 
 
 def update_memory(state: AgentState, config: RunnableConfig, *, store: BaseStore):
@@ -164,63 +565,111 @@ def run_agent_with_memory(
     user_id: str = "default",
     thread_id: Optional[str] = None,
     graph=None,
-) -> None:
-    """Run the compiled agent graph with semantic memory and display formatted output."""
+) -> Optional[ResponseMetrics]:
+    """Run the agent graph, stream output live, and show TTFT (ms) + TPS via Rich."""
     if thread_id is None:
         thread_id = str(uuid.uuid4())
 
     active_graph = graph if graph is not None else semantic_graph
+    tracker = _ResponseTracker(turn_start=time.perf_counter())
     config = {
         "configurable": {"thread_id": thread_id, "user_id": user_id},
         "recursion_limit": 100,
+        "callbacks": [tracker],
     }
+
     output_buffer = ""
+    last_msg_id: Optional[str] = None
+    fallback_first_text_at: Optional[float] = None
+    fallback_last_text_at: Optional[float] = None
+    fallback_tokens = 0
+    active_console = _active_console()
+    live_display = _AgentLiveDisplay(tracker, active_console)
 
-    with Progress(
-        SpinnerColumn(),
-        "[progress.description]{task.description}",
-        BarColumn(),
-        TimeElapsedColumn(),
-        console=console,
+    with Live(
+        live_display,
+        console=active_console,
         transient=True,
-    ) as progress:
-        task = progress.add_task("[cyan]Initializing AI agent...", total=None)
-        progress.update(
-            task, description="[yellow]Preparing context and waiting for Gemini..."
-        )
-
-        for chunk, _metadata in active_graph.stream(
+        refresh_per_second=12,
+        vertical_overflow="ellipsis",
+    ) as live:
+        for chunk, metadata in active_graph.stream(
             {"messages": [HumanMessage(content=query)]},
             config=config,
             stream_mode="messages",
         ):
-            if isinstance(chunk, AIMessage) and chunk.content:
-                if not output_buffer:
-                    progress.update(task, description="[green]Receiving AI response...")
-                output_buffer += extract_text_content(chunk.content)
+            node = (
+                metadata.get("langgraph_node") if isinstance(metadata, dict) else None
+            )
+            if node == "update_memory" or not isinstance(chunk, AIMessage):
+                continue
 
-        progress.stop()
+            fallback_tokens += _extract_output_tokens(chunk)
+            text = extract_text_content(chunk.content)
+            if not text:
+                continue
+
+            now = time.perf_counter()
+            if fallback_first_text_at is None:
+                fallback_first_text_at = now
+            fallback_last_text_at = now
+
+            msg_id = str(getattr(chunk, "id", None) or "__default__")
+            if (
+                output_buffer
+                and last_msg_id is not None
+                and msg_id != last_msg_id
+                and not output_buffer.endswith(("\n", " "))
+                and not text.startswith(("\n", " "))
+            ):
+                output_buffer += "\n\n"
+            last_msg_id = msg_id
+            output_buffer += text
+
+            tracker.set_stream_progress(output_buffer, fallback_first_text_at)
+            live.refresh()
+
+    metrics = tracker.finalize(
+        output_buffer,
+        fallback_first_text_at=fallback_first_text_at,
+        fallback_last_text_at=fallback_last_text_at,
+        fallback_tokens=fallback_tokens,
+    )
 
     if output_buffer.strip():
-        print_agent_response(output_buffer.strip())
+        print_agent_response(output_buffer.strip(), metrics=metrics)
+    elif metrics is not None:
+        print_response_metrics(metrics)
+
+    return metrics
 
 
 def search_memories(user_id: str, query: str, limit: int = 5) -> None:
     """Search memories for a specific user."""
+    active_console = _active_console()
     namespace = (user_id, "memories")
-    with Progress(
-        SpinnerColumn(),
-        "[progress.description]{task.description}",
-        BarColumn(),
-        TimeElapsedColumn(),
-        console=console,
-    ):
+    with active_console.status("[cyan]Searching semantic memories...[/cyan]"):
         memories = semantic_memory_store.search(namespace, query=query, limit=limit)
 
-    print(f"\nFound {len(memories)} relevant memories for query: '{query}'")
+    if not memories:
+        show_info(f"No memories found matching '{query}'.")
+        return
+
+    table = Table(
+        title=f"[bold orange1]Memories for '{query}' ({len(memories)})[/bold orange1]",
+        border_style="orange1",
+        show_lines=True,
+    )
+    table.add_column("#", style="dim", justify="right", width=4)
+    table.add_column("Memory", style="white")
+    table.add_column("Context", style="cyan", width=16)
+    table.add_column("Created", style="dim", width=20)
     for i, memory in enumerate(memories, 1):
         memory_data = memory.value
-        print(f"\nMemory {i}:")
-        print(f"Content: {memory_data.get('memory', 'N/A')}")
-        print(f"Context: {memory_data.get('context', 'N/A')}")
-        print(f"Created: {memory.created_at}")
+        table.add_row(
+            str(i),
+            str(memory_data.get("memory", "N/A")),
+            str(memory_data.get("context", "N/A")),
+            str(memory.created_at),
+        )
+    active_console.print(table)

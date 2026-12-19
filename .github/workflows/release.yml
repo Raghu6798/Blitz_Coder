@@ -17,7 +17,7 @@ concurrency:
 jobs:
   create-release-tag:
     name: Increment patch version and create tag
-    if: github.event_name != 'push'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -166,7 +166,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/blitzcoder
+      url: https://pypi.org/p/blitzcoder-ai
     permissions:
       id-token: write
     steps:

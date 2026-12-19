@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
+from typing import Optional
 
 from rich.console import Console, Group
+from rich.errors import MarkupError
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 from blitzcoder.common import safe_load_dotenv
@@ -20,33 +24,144 @@ configure_utf8_console()
 
 console = Console()
 
+_BANNER_ART_LINES = (
+    "██████╗ ██╗     ██╗████████╗███████╗ ██████╗ ██████╗ ██████╗ ███████╗██████╗",
+    "██╔══██╗██║     ██║╚══██╔══╝╚══███╔╝██╔════╝██╔═══██╗██╔══██╗██╔════╝██╔══██╗",
+    "██████╔╝██║     ██║   ██║     ███╔╝ ██║     ██║   ██║██║  ██║█████╗  ██████╔╝",
+    "██╔══██╗██║     ██║   ██║    ███╔╝  ██║     ██║   ██║██║  ██║██╔══╝  ██╔══██╗",
+    "██████╔╝███████╗██║   ██║   ███████╗╚██████╗╚██████╔╝██████╔╝███████╗██║  ██║",
+    "╚═════╝ ╚══════╝╚═╝   ╚═╝   ╚══════╝ ╚═════╝ ╚═════╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝",
+)
+_BANNER_ART_WIDTH = max(len(line) for line in _BANNER_ART_LINES)
+
+
+@dataclass(frozen=True)
+class ResponseMetrics:
+    """Timing and token-throughput metrics for a generated assistant response."""
+
+    ttft_ms: float
+    tps: float
+    output_tokens: int
+    generation_time_s: float
+    total_time_s: float
+    is_estimated: bool = False
+
+
+def _safe_markup_text(message: str, *, style: str = "") -> Text:
+    """Parse Rich markup safely, falling back to literal text on unbalanced tags."""
+    try:
+        return Text.from_markup(message, style=style)
+    except MarkupError:
+        return Text(message, style=style)
+
+
+def _strip_leading_prefix(message: str, prefix: str) -> str:
+    """Avoid duplicating status icons when callers already include them."""
+    stripped = message.lstrip()
+    if stripped.startswith(prefix):
+        return stripped[len(prefix) :].lstrip()
+    return message
+
+
+def format_response_metrics(
+    metrics: ResponseMetrics, *, width: Optional[int] = None
+) -> str:
+    """Format TTFT (ms) and TPS into a Rich markup status line sized to fit the panel."""
+    panel_width = (
+        width if width is not None else get_panel_width(console, max_width=140)
+    )
+    ttft_str = f"{metrics.ttft_ms:.1f} ms"
+    tps_str = f"{metrics.tps:.1f} tok/s"
+    if panel_width < 72:
+        return f"[cyan]TTFT:[/cyan] [bold]{ttft_str}[/bold] [dim]•[/dim] [cyan]TPS:[/cyan] [bold]{tps_str}[/bold]"
+
+    tok_prefix = "~" if metrics.is_estimated else ""
+    return (
+        f"[dim]⚡[/dim] [cyan]TTFT:[/cyan] [bold]{ttft_str}[/bold] "
+        f"[dim]•[/dim] [cyan]TPS:[/cyan] [bold]{tps_str}[/bold] "
+        f"[dim]• {tok_prefix}{metrics.output_tokens} tok • {metrics.total_time_s:.2f} s[/dim]"
+    )
+
 
 def show_success(msg: str) -> None:
     """Display a success panel."""
-    console.print(Panel(f"[green]✅ {msg}", title="Success", style="green"))
+    clean_msg = _strip_leading_prefix(msg, "✅")
+    body = Text.assemble(
+        ("✅ ", "bold green"), _safe_markup_text(clean_msg, style="green")
+    )
+    console.print(
+        Panel.fit(body, title="[bold green]Success[/bold green]", border_style="green")
+    )
 
 
 def show_error(msg: str) -> None:
     """Display an error panel."""
-    console.print(Panel(f"[red]❌ {msg}", title="Error", style="red"))
+    clean_msg = _strip_leading_prefix(msg, "❌")
+    body = Text.assemble(("❌ ", "bold red"), _safe_markup_text(clean_msg, style="red"))
+    console.print(
+        Panel.fit(body, title="[bold red]Error[/bold red]", border_style="red")
+    )
 
 
 def show_info(msg: str) -> None:
     """Display an informational status line."""
-    console.print(f"[cyan]{msg}[/cyan]")
+    console.print(_safe_markup_text(msg, style="cyan"))
 
 
-def print_agent_response(text: str, title: str = "BlitzCoder") -> None:
-    """Display Markdown agent output inside a styled Rich panel."""
+def build_agent_response_panel(
+    text: str,
+    title: str = "BlitzCoder",
+    *,
+    subtitle: Optional[str] = None,
+    metrics: Optional[ResponseMetrics] = None,
+    panel_width: Optional[int] = None,
+) -> Panel:
+    """Build a styled Rich Panel containing Markdown agent output and optional metrics."""
     from rich.markdown import Markdown
 
-    console.print(
-        Panel.fit(
-            Markdown(text),
-            title=f"[bold orange1]{title}[/bold orange1]",
-            border_style="orange1",
-        )
+    resolved_width = (
+        panel_width
+        if panel_width is not None
+        else get_panel_width(console, max_width=140)
     )
+    panel_subtitle = subtitle
+    if panel_subtitle is None and metrics is not None:
+        panel_subtitle = format_response_metrics(metrics, width=resolved_width)
+
+    padding = (1, 2) if resolved_width >= 60 else (0, 1)
+    return Panel(
+        Markdown(text),
+        title=f"[bold orange1]{title}[/bold orange1]",
+        subtitle=panel_subtitle,
+        subtitle_align="right",
+        border_style="orange1",
+        width=resolved_width,
+        expand=True,
+        padding=padding,
+    )
+
+
+def print_agent_response(
+    text: str,
+    title: str = "BlitzCoder",
+    metrics: Optional[ResponseMetrics] = None,
+) -> None:
+    """Display Markdown agent output inside a styled Rich panel."""
+    console.print(build_agent_response_panel(text, title=title, metrics=metrics))
+
+
+def print_response_metrics(metrics: ResponseMetrics) -> None:
+    """Display response TTFT and TPS metrics as a compact Rich summary bar."""
+    tok_prefix = "~" if metrics.is_estimated else ""
+    table = Table(show_header=False, box=None, padding=(0, 1))
+    table.add_row(
+        "[dim]⚡ Metrics[/dim]",
+        f"[cyan]TTFT:[/cyan] [bold]{metrics.ttft_ms:.1f} ms[/bold]",
+        f"[cyan]TPS:[/cyan] [bold]{metrics.tps:.1f} tok/s[/bold]",
+        f"[dim]{tok_prefix}{metrics.output_tokens} tok[/dim]",
+        f"[dim]{metrics.total_time_s:.2f} s[/dim]",
+    )
+    console.print(table)
 
 
 def show_code(code: str, lang: str = "python") -> None:
@@ -93,18 +208,20 @@ def print_welcome_banner() -> None:
     """Print the welcome banner sized cleanly for the active terminal."""
     from rich.markdown import Markdown
 
-    banner_text = Text(
-        """
-      ██████╗ ██╗     ██╗████████╗███████╗ ██████╗ ██████╗ ██████╗ ███████╗██████╗
-      ██╔══██╗██║     ██║╚══██╔══╝╚══███╔╝██╔════╝██╔═══██╗██╔══██╗██╔════╝██╔══██╗
-      ██████╔╝██║     ██║   ██║     ███╔╝ ██║     ██║   ██║██║  ██║█████╗  ██████╔╝
-      ██╔══██╗██║     ██║   ██║    ███╔╝  ██║     ██║   ██║██║  ██║██╔══╝  ██╔══██╗
-      ██████╔╝███████╗██║   ██║   ███████╗╚██████╗╚██████╔╝██████╔╝███████╗██║  ██║
-      ╚═════╝ ╚══════╝╚═╝   ╚═╝   ╚══════╝ ╚═════╝ ╚═════╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝
-      """,
-        style="orange1",
-        justify="center",
-    )
+    panel_width = get_panel_width(console, max_width=140)
+    pad_x = 1 if panel_width < 84 else 2
+    inner_width = panel_width - 2 - (2 * pad_x)
+
+    if inner_width >= _BANNER_ART_WIDTH:
+        banner_text = Text(
+            "\n".join(_BANNER_ART_LINES), style="orange1", justify="center"
+        )
+    else:
+        banner_text = Text(
+            "⚡ B L I T Z C O D E R ⚡",
+            style="bold orange1",
+            justify="center",
+        )
 
     welcome_message = Markdown(
         """
@@ -131,12 +248,12 @@ Simply type your request in plain English. Here are some examples:
     )
 
     panel = Panel(
-        Group(banner_text, welcome_message),
+        Group(banner_text, Text(""), welcome_message),
         title="[bold orange1]⚡ BLITZCODER CLI[/bold orange1]",
         subtitle="[orange1]AI-Powered Dev Assistant[/orange1]",
         border_style="orange1",
-        width=get_panel_width(console, max_width=140),
+        width=panel_width,
         expand=True,
-        padding=(2, 2),
+        padding=(1, pad_x),
     )
     console.print(panel)

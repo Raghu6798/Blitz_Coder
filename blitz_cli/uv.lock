@@ -56,8 +56,8 @@ wheels = [
 ]
 
 [[package]]
-name = "blitzcoder"
-version = "1.0.86"
+name = "blitzcoder-ai"
+version = "1.0.215"
 source = { editable = "." }
 dependencies = [
     { name = "click" },

@@ -12,7 +12,7 @@ except Exception:
 
 
 setup(
-    name="blitzcoder",
+    name="blitzcoder-ai",
     version="1.0.215",
     description="AI-powered development assistant for code generation, refactoring, and project management",
     long_description=long_description,

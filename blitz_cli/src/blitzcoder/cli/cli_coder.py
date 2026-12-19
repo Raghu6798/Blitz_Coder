@@ -44,8 +44,12 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "BASE_SYSTEM_PROMPT": ("blitzcoder.prompts", "BASE_SYSTEM_PROMPT"),
     "SYSTEM_PROMPT": ("blitzcoder.prompts", "SYSTEM_PROMPT"),
     "build_system_prompt": ("blitzcoder.prompts", "build_system_prompt"),
+    "ResponseMetrics": ("blitzcoder.ui", "ResponseMetrics"),
+    "build_agent_response_panel": ("blitzcoder.ui", "build_agent_response_panel"),
     "build_rich_tree": ("blitzcoder.ui", "build_rich_tree"),
+    "format_response_metrics": ("blitzcoder.ui", "format_response_metrics"),
     "print_agent_response": ("blitzcoder.ui", "print_agent_response"),
+    "print_response_metrics": ("blitzcoder.ui", "print_response_metrics"),
     "show_code": ("blitzcoder.ui", "show_code"),
     "agent_refactor_code": ("blitzcoder.tools", "agent_refactor_code"),
     "change_directory": ("blitzcoder.tools", "change_directory"),
@@ -150,11 +154,11 @@ def run_agent_with_memory(
     user_id: str = "default",
     thread_id: Optional[str] = None,
     graph: Any = None,
-) -> None:
+) -> Any:
     """Lazy wrapper around `blitzcoder.agent.run_agent_with_memory`."""
     from blitzcoder.agent import run_agent_with_memory as _run
 
-    _run(query, user_id=user_id, thread_id=thread_id, graph=graph)
+    return _run(query, user_id=user_id, thread_id=thread_id, graph=graph)
 
 
 @click.group()
@@ -188,15 +192,25 @@ def chat(google_api_key: Optional[str]) -> None:
     try:
         while True:
             console.rule("[bold orange1]Your query[/bold orange1]", style="orange1")
-            query = Prompt.ask("[bold orange1]›[/bold orange1]", console=console)
-            console.rule(style="orange1")
-            if query.lower() in {"bye", "exit"}:
+            try:
+                query = Prompt.ask("[bold orange1]›[/bold orange1]", console=console)
+            except (KeyboardInterrupt, EOFError):
                 show_info("Exiting interactive agent loop.")
                 break
-            if query.startswith("search:"):
-                _search_memories(user_id, query[7:].strip())
+            console.rule(style="orange1")
+            cleaned_query = query.strip()
+            if not cleaned_query:
                 continue
-            run_agent_with_memory(query, user_id, thread_id)
+            if cleaned_query.lower() in {"bye", "exit", "quit"}:
+                show_info("Exiting interactive agent loop.")
+                break
+            if cleaned_query.startswith("search:"):
+                _search_memories(user_id, cleaned_query[7:].strip())
+                continue
+            try:
+                run_agent_with_memory(cleaned_query, user_id, thread_id)
+            except Exception as e:
+                show_error(f"Error while generating response: {e}")
     finally:
         _ps.close()
 
@@ -218,9 +232,9 @@ def search_memories_cli(
         os.environ["GOOGLE_API_KEY"] = google_api_key
         try:
             _init_gemini(google_api_key)
-            show_success("✅ Gemini 3.8 Flash model initialized successfully!")
+            show_success("Gemini model initialized successfully!")
         except Exception as e:
-            show_error(f"❌ Failed to initialize Gemini model: {e}")
+            show_error(f"Failed to initialize Gemini model: {e}")
             sys.exit(1)
     elif not os.getenv("GOOGLE_API_KEY"):
         console.print(
@@ -237,12 +251,12 @@ def search_memories_cli(
             os.environ["GOOGLE_API_KEY"] = google_api_key
             try:
                 _init_gemini(google_api_key)
-                show_success("✅ Gemini 3.8 Flash model initialized successfully!")
+                show_success("Gemini model initialized successfully!")
             except Exception as e:
-                show_error(f"❌ Failed to initialize Gemini model: {e}")
+                show_error(f"Failed to initialize Gemini model: {e}")
                 sys.exit(1)
         else:
-            show_error("❌ Invalid API key. Please try again.")
+            show_error("Invalid API key. Please try again.")
             sys.exit(1)
 
     if not user_id:

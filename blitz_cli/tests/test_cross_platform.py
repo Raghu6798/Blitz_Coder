@@ -370,7 +370,11 @@ def test_packaging_and_config_cross_platform():
         assert 'sys_platform == "win32"' in matching[0]
 
     pyproject = (BLITZ_CLI_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'name = "blitzcoder-ai"' in pyproject
     assert 'blitzcoder = "blitzcoder.cli.cli_coder:cli"' in pyproject
+
+    setup_py = (BLITZ_CLI_ROOT / "setup.py").read_text(encoding="utf-8")
+    assert 'name="blitzcoder-ai"' in setup_py
 
     dockerfile = (BLITZ_CLI_ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert 'ENTRYPOINT ["blitzcoder"]' in dockerfile
