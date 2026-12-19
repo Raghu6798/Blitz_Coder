@@ -102,6 +102,7 @@ jobs:
           git add blitz_cli/pyproject.toml blitz_cli/setup.py blitz_cli/src/__init__.py blitz_cli/src/blitzcoder/__init__.py blitz_cli/src/blitzcoder/cli/__init__.py
           git commit -m "chore: release v${next_version}"
           tag="v${next_version}"
+          git tag "$tag"
           git push origin HEAD:main
           git push origin "$tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
