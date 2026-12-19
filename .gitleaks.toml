@@ -17,4 +17,5 @@ regexes = [
     '''pypi-your-(?:test-)?api-token-here''',
     '''YOUR_API_KEY''',
     '''<your_(?:groq|google)_api_key>''',
+    '''^07e0caf4-1631-47b7-b15f-65515d4c1843$''',
 ]
