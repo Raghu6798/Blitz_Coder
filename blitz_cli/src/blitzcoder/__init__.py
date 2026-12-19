@@ -13,7 +13,7 @@ from blitzcoder.platform_utils import suppress_noisy_ml_logs
 
 suppress_noisy_ml_logs()
 
-__version__ = "1.0.100"
+__version__ = "1.0.101"
 __author__ = "BlitzCoder Team"
 __author_email__ = "raghunandanerukulla@gmail.com"
 __description__ = "AI-Powered Development Assistant"
