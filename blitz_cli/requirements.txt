@@ -238,7 +238,7 @@ portalocker==4.5.0
     # via qdrant-client
 posthog==8.19.1
     # via mem0ai
-protobuf==6.33.6
+protobuf==7.37.0
     # via
     #   googleapis-common-protos
     #   mem0ai
