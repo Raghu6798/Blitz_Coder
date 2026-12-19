@@ -3,7 +3,7 @@ title = "BlitzCoder Gitleaks Configuration"
 [extend]
 useDefault = true
 
-[[allowlist]]
+[allowlist]
 description = "Ignore test fixtures, documentation placeholders, and scanner config"
 paths = [
     '''^blitz_cli/tests/.*''',
