@@ -145,7 +145,6 @@ jobs:
       - name: Run Semgrep SAST scan
         run: |
           docker run --rm \
-            -e SEMGREP_SEND_METRICS=off \
             -v "${GITHUB_WORKSPACE}:/src" \
             semgrep/semgrep:1.183.0 \
             semgrep scan --config auto --error --exclude tests /src
