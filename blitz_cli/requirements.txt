@@ -126,7 +126,7 @@ langchain-huggingface==0.3.0
     # via blitzcoder (pyproject.toml)
 langchain-sambanova==0.1.5
     # via blitzcoder (pyproject.toml)
-langchain-text-splitters==0.3.8
+langchain-text-splitters==1.1.3
     # via langchain
 langfuse==3.0.7
     # via blitzcoder (pyproject.toml)
