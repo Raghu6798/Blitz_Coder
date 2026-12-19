@@ -112,7 +112,11 @@ def configure_utf8_console() -> None:
 
 
 def suppress_noisy_ml_logs() -> None:
-    """Suppress noisy TensorFlow/absl/oneDNN/tf_keras startup logs across all OSes."""
+    """Disable unused TF/Flax backends in transformers and suppress noisy ML logs."""
+    os.environ.setdefault("USE_TF", "0")
+    os.environ.setdefault("USE_TORCH", "1")
+    os.environ.setdefault("USE_FLAX", "0")
+    os.environ.setdefault("TRANSFORMERS_NO_TF", "1")
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
     os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
     os.environ.setdefault("ABSL_MIN_LOG_LEVEL", "2")

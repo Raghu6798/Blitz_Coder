@@ -99,6 +99,10 @@ def test_ml_startup_logs_suppressed_from_clean_env():
     """Importing blitzcoder must suppress TensorFlow/absl/oneDNN/tf_keras stderr noise."""
     env = os.environ.copy()
     for key in (
+        "USE_TF",
+        "USE_TORCH",
+        "USE_FLAX",
+        "TRANSFORMERS_NO_TF",
         "TF_CPP_MIN_LOG_LEVEL",
         "TF_ENABLE_ONEDNN_OPTS",
         "ABSL_MIN_LOG_LEVEL",
@@ -109,11 +113,14 @@ def test_ml_startup_logs_suppressed_from_clean_env():
         env.pop(key, None)
     env["PYTHONPATH"] = str(SRC_DIR)
     code = (
-        "import importlib.util, os; "
+        "import importlib.util, os, sys; "
         "import blitzcoder.cli; "
+        "assert os.environ['USE_TF'] == '0'; "
+        "assert os.environ['TRANSFORMERS_NO_TF'] == '1'; "
         "assert os.environ['TF_CPP_MIN_LOG_LEVEL'] == '2'; "
         "assert os.environ['TF_ENABLE_ONEDNN_OPTS'] == '0'; "
         "import sentence_transformers; "
+        "assert 'tensorflow' not in sys.modules; "
         "importlib.util.find_spec('tf_keras') and __import__('tf_keras')"
     )
     res = subprocess.run(
