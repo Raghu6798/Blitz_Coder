@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import io
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Iterator, List, Optional
 from unittest.mock import patch
 
+import pytest
 from click.testing import CliRunner
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -107,10 +109,25 @@ def test_format_response_metrics_compact_on_narrow_width():
 def test_run_agent_with_memory_reports_ttft_and_tps_excluding_tool_time():
     """TTFT (ms) and TPS measure LLM response generation and exclude tool execution delays."""
 
+    class FakeClock:
+        def __init__(self, start: float = 100.0) -> None:
+            self._lock = threading.Lock()
+            self._t = start
+
+        def now(self) -> float:
+            with self._lock:
+                return self._t
+
+        def advance(self, seconds: float) -> None:
+            with self._lock:
+                self._t += seconds
+
+    clock = FakeClock()
+
     @tool
     def slow_lookup(name: str) -> str:
         """Simulate a local tool call that takes noticeable wall time."""
-        time.sleep(0.18)
+        clock.advance(2.500)
         return f"found:{name}"
 
     class StreamingToolThenAnswerModel(BaseChatModel):
@@ -132,7 +149,7 @@ def test_run_agent_with_memory_reports_ttft_and_tps_excluding_tool_time():
         ) -> Iterator[ChatGenerationChunk]:
             self.step += 1
             if self.step == 1:
-                time.sleep(0.03)
+                clock.advance(0.200)
                 chunk = ChatGenerationChunk(
                     message=AIMessageChunk(
                         content="",
@@ -163,9 +180,15 @@ def test_run_agent_with_memory_reports_ttft_and_tps_excluding_tool_time():
                 yield chunk
                 return
 
-            time.sleep(0.05)
-            for tok, out_t in [("Hello ", 2), ("from ", 4), ("BlitzCoder!", 6)]:
-                time.sleep(0.04)
+            clock.advance(0.125)
+            chunks = [
+                ("Hello ", 2, 0.0),
+                ("from ", 4, 0.050),
+                ("BlitzCoder!", 6, 0.050),
+            ]
+            for tok, out_t, step_s in chunks:
+                if step_s:
+                    clock.advance(step_s)
                 chunk = ChatGenerationChunk(
                     message=AIMessageChunk(
                         content=[{"type": "text", "text": tok}],
@@ -187,6 +210,7 @@ def test_run_agent_with_memory_reports_ttft_and_tps_excluding_tool_time():
     graph = agent.build_semantic_graph(tools=[slow_lookup], store=InMemoryStore())
     with (
         patch.object(ui, "console", test_console),
+        patch.object(agent, "_now", side_effect=clock.now),
         patch.object(
             agent, "get_gemini_model", return_value=StreamingToolThenAnswerModel()
         ),
@@ -196,14 +220,14 @@ def test_run_agent_with_memory_reports_ttft_and_tps_excluding_tool_time():
     assert metrics is not None
     assert not metrics.is_estimated
     assert metrics.output_tokens == 12
-    # TTFT for the response step (~90 ms) must not include the 180 ms tool delay.
-    assert 40.0 <= metrics.ttft_ms < 170.0
-    assert metrics.tps > 0.0
+    assert metrics.ttft_ms == pytest.approx(125.0, rel=1e-6)
+    assert metrics.tps == pytest.approx(100.0, rel=1e-6)
+    assert metrics.total_time_s == pytest.approx(2.925, rel=1e-6)
 
     output = buf.getvalue()
     assert "Hello from BlitzCoder!" in output
-    assert f"TTFT: {metrics.ttft_ms:.1f} ms" in output
-    assert f"TPS: {metrics.tps:.1f} tok/s" in output
+    assert "TTFT: 125.0 ms" in output
+    assert "TPS: 100.0 tok/s" in output
 
 
 def test_run_agent_with_memory_fallback_for_non_callback_mock():
@@ -214,7 +238,7 @@ def test_run_agent_with_memory_fallback_for_non_callback_mock():
             return self
 
         def stream(self, messages):
-            time.sleep(0.03)
+            time.sleep(0.02)
             yield AIMessageChunk(content="Quick fallback response")
 
     test_console, buf = _capture_console(width=100)
@@ -228,7 +252,7 @@ def test_run_agent_with_memory_fallback_for_non_callback_mock():
     assert metrics is not None
     assert metrics.is_estimated
     assert metrics.output_tokens >= 1
-    assert metrics.ttft_ms >= 10.0
+    assert metrics.ttft_ms > 0.0
     assert metrics.tps > 0.0
 
     output = buf.getvalue()

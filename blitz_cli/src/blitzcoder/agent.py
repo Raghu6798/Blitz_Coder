@@ -55,6 +55,11 @@ def _active_console():
     return _ui.console if console is _DEFAULT_CONSOLE else console
 
 
+def _now() -> float:
+    """Return monotonic clock seconds for response timing."""
+    return time.perf_counter()
+
+
 class AgentState(MessagesState):
     """LangGraph state carrying conversation messages and document references."""
 
@@ -222,7 +227,7 @@ class _ResponseTracker(BaseCallbackHandler):
                 if self._response_finished_at is None and (
                     self._completed_text_runs or self._output_text
                 ):
-                    self._response_finished_at = time.perf_counter()
+                    self._response_finished_at = _now()
 
     def on_chat_model_start(
         self,
@@ -232,7 +237,7 @@ class _ResponseTracker(BaseCallbackHandler):
         run_id: Any,
         **kwargs: Any,
     ) -> Any:
-        now = time.perf_counter()
+        now = _now()
         with self._lock:
             self._runs[run_id] = _RunTiming(started_at=now)
             if not self._output_text:
@@ -266,7 +271,7 @@ class _ResponseTracker(BaseCallbackHandler):
         run_id: Any,
         **kwargs: Any,
     ) -> Any:
-        now = time.perf_counter()
+        now = _now()
         msg = chunk.message if isinstance(chunk, ChatGenerationChunk) else None
         visible_text = (
             extract_text_content(msg.content)
@@ -304,7 +309,7 @@ class _ResponseTracker(BaseCallbackHandler):
                 self._status = "Streaming..."
 
     def on_llm_end(self, response: LLMResult, *, run_id: Any, **kwargs: Any) -> Any:
-        now = time.perf_counter()
+        now = _now()
         gen_tokens = 0
         if response.generations and response.generations[0]:
             gen = response.generations[0][0]
@@ -355,7 +360,7 @@ class _ResponseTracker(BaseCallbackHandler):
         fallback_tokens: int,
     ) -> Optional[ResponseMetrics]:
         """Compute final TTFT (ms) and TPS metrics for the generated response."""
-        now = time.perf_counter()
+        now = _now()
         with self._lock:
             text_runs = list(self._completed_text_runs)
             text_runs.extend(
@@ -425,7 +430,7 @@ class _AgentLiveDisplay:
 
     def __rich__(self):
         status, output_text, ttft_ms = self._tracker.snapshot()
-        elapsed_s = max(0.0, time.perf_counter() - self._tracker.turn_start)
+        elapsed_s = max(0.0, _now() - self._tracker.turn_start)
         if not output_text.strip():
             label = Text()
             label.append(status, style="yellow")
@@ -571,7 +576,7 @@ def run_agent_with_memory(
         thread_id = str(uuid.uuid4())
 
     active_graph = graph if graph is not None else semantic_graph
-    tracker = _ResponseTracker(turn_start=time.perf_counter())
+    tracker = _ResponseTracker(turn_start=_now())
     config = {
         "configurable": {"thread_id": thread_id, "user_id": user_id},
         "recursion_limit": 100,
@@ -609,7 +614,7 @@ def run_agent_with_memory(
             if not text:
                 continue
 
-            now = time.perf_counter()
+            now = _now()
             if fallback_first_text_at is None:
                 fallback_first_text_at = now
             fallback_last_text_at = now
