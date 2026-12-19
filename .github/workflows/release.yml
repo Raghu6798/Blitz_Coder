@@ -113,7 +113,7 @@ jobs:
   pre-deployment-checks:
     name: Pre-Deployment CI & Security Gates
     if: startsWith(github.ref, 'refs/tags/v')
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci-checks.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
 
