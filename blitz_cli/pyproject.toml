@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "blitzcoder"
-version = "1.0.103"
+version = "1.0.104"
 description = "AI-powered development assistant for code generation, refactoring, and project management"
 readme = "README.md"
 license = {text = "MIT"}
