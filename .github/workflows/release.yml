@@ -5,7 +5,8 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
-  workflow_run: # zizmor:ignore[dangerous-triggers] required for auto-release after CI
+  # zizmor:ignore[dangerous-triggers]
+  workflow_run:
     workflows: ["CI"]
     branches: [main]
     types:
