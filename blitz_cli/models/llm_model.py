@@ -556,9 +556,9 @@ class LLMModelManager(BaseModel):
                 )
 
             elif config.provider == Provider.SAMBANOVA:
-                return ChatSambaNovaCloud(
-                    model=config.model_name,
-                    sambanova_api_key=config.api_key,
+                return ChatSambaNovaCloud(  # type: ignore
+                    model=config.model_name,  # type: ignore
+                    sambanova_api_key=config.api_key,  # type: ignore
                     **common_params,
                 )
 

@@ -142,7 +142,7 @@ def build_semantic_graph(
             raise RuntimeError("Gemini returned no response chunks.")
         return {"messages": [response]}
 
-    builder = StateGraph(AgentState)
+    builder = StateGraph(AgentState)  # type: ignore
     builder.add_node("enhanced_llm", enhanced_tool_calling_llm)
     builder.add_node("update_memory", update_memory)
     builder.add_node("tools", ToolNode(active_tools))
