@@ -4,4 +4,4 @@ BlitzCoder Source Package
 This package contains the main source code for the BlitzCoder AI development assistant.
 """
 
-__version__ = "1.0.188"
+__version__ = "1.0.189"
