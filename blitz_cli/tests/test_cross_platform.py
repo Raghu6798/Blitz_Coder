@@ -374,6 +374,8 @@ def test_packaging_and_config_cross_platform():
 
     dockerfile = (BLITZ_CLI_ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert 'ENTRYPOINT ["blitzcoder"]' in dockerfile
+    assert "apt-get install -y \\\n    --no-install-recommends \\" in dockerfile
+    assert "USER app" in dockerfile
 
 
 def test_modular_package_structure_and_wrappers():

@@ -10,6 +10,7 @@ WORKDIR /app
 
 # Install system dependencies (if needed)
 RUN apt-get update && apt-get install -y \
+    --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
@@ -25,6 +26,13 @@ COPY blitz_cli /app
 
 # Install the package (editable mode for dev, or just pip install . for prod)
 RUN pip install .   
+
+# Run the CLI without root privileges
+RUN groupadd --system app \
+    && useradd --system --gid app --create-home --home-dir /home/app app \
+    && chown -R app:app /app
+ENV HOME=/home/app
+USER app
 
 # Set the default entrypoint for the CLI
 ENTRYPOINT ["blitzcoder"]
