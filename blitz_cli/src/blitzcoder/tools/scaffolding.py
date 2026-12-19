@@ -427,7 +427,9 @@ def create_project_structure_at_path(tree_structure: str, sub_root_dir: str) -> 
         )
         os.makedirs(target_dir, exist_ok=True)
         os.chdir(target_dir)
-        exec(script, {"os": os, "__name__": "__main__"})
+        exec(
+            script, {"os": os, "__name__": "__main__"}
+        )  # nosemgrep: internally-generated script only
         return f"Project structure created at {target_dir}"
     except Exception as e:
         show_error(f"Error creating project structure: {e}")

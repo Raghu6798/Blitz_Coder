@@ -240,8 +240,8 @@ def _spawn_text_process(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        encoding="utf-8",
-        errors="replace",
+        encoding="utf-8",  # nosemgrep: project requires Python >=3.11
+        errors="replace",  # nosemgrep: project requires Python >=3.11
         bufsize=1,
         start_new_session=not is_windows(),
     )

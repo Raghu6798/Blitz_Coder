@@ -9,6 +9,9 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: admin
       MONGO_INITDB_ROOT_PASSWORD: password
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
     volumes:
       - mongodb_data:/data/db
 

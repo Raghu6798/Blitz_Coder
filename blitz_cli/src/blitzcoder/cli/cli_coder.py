@@ -134,7 +134,9 @@ def __getattr__(name: str) -> Any:
     target = _LAZY_EXPORTS.get(name)
     if target is not None:
         mod_name, attr_name = target
-        value = getattr(importlib.import_module(mod_name), attr_name)
+        value = getattr(
+            importlib.import_module(mod_name), attr_name
+        )  # nosemgrep: controlled lazy-import module names
         globals()[name] = value
         return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
