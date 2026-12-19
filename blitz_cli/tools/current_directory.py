@@ -1,15 +1,11 @@
+"""Compatibility wrapper for `blitzcoder.tools.current_directory`."""
+
 import os
-from langchain_core.tools import tool
+import sys
 
-@tool
-def current_directory():
-    """
-    Get the current working directory path.
+_s = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+if _s not in sys.path:
+    sys.path.insert(0, _s)
+from blitzcoder.tools.filesystem import current_directory  # noqa: E402
 
-    Returns:
-        str: The current working directory path.
-    """
-    return os.getcwd()
-
-if __name__ == "__main__":
-    current_directory()
+__all__ = ["current_directory"]

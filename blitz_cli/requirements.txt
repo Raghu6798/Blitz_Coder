@@ -242,7 +242,7 @@ python-dotenv==1.1.1
     # via blitzcoder (pyproject.toml)
 pytz==2025.2
     # via mem0ai
-pywin32==310
+pywin32==310 ; sys_platform == "win32"
     # via portalocker
 pyyaml==6.0.2
     # via
@@ -316,7 +316,7 @@ urllib3==2.5.0
     #   qdrant-client
     #   requests
     #   types-requests
-win32-setctime==1.2.0
+win32-setctime==1.2.0 ; sys_platform == "win32"
     # via loguru
 wrapt==1.17.2
     # via langfuse

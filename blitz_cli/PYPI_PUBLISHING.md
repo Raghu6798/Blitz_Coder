@@ -6,7 +6,28 @@ This guide will help you publish the BlitzCoder package to PyPI (Python Package 
 
 1. **PyPI Account**: Create an account at [PyPI](https://pypi.org/account/register/)
 2. **TestPyPI Account**: Create an account at [TestPyPI](https://test.pypi.org/account/register/)
-3. **API Tokens**: Generate API tokens for both PyPI and TestPyPI
+3. **API Tokens**: Needed only if using the manual upload instructions below; the automated workflow uses Trusted Publishing.
+
+## Automated publishing with GitHub Actions (recommended)
+
+The `Release to PyPI` workflow increments the patch version from the higher of the current package version and the highest stable version tag, commits the updated metadata, creates a `v*` tag, and dispatches the release checks. It publishes only after lint, tests, build, and security checks pass. Publishing uses PyPI Trusted Publishing, so no PyPI API token needs to be stored in GitHub.
+
+### Configure PyPI Trusted Publishing
+
+In the PyPI project's **Publishing** settings, add a GitHub Actions trusted publisher with:
+
+- **Owner:** `Raghu6798`
+- **Repository:** `Blitz_Coder`
+- **Workflow:** `release.yml`
+- **Environment:** `pypi`
+
+### Release a version
+
+1. Commit and push the release workflow and CI workflow changes to `main`.
+2. In GitHub, open **Actions → Release to PyPI → Run workflow**, select `main`, and run it.
+3. The workflow increments the patch version, commits and pushes the version files and tag, then starts the release checks on that tag. Follow the second run in **Actions**; it publishes if all checks pass.
+
+The workflow requires permission to push a release commit and tag to `main`. Existing branch protection rules must allow the GitHub Actions token to do this.
 
 ## Step 1: Install Required Tools
 
@@ -85,24 +106,10 @@ pip install blitzcoder
 blitzcoder --help
 ```
 
-## Using the Build Script
-
-For convenience, you can use the provided build script:
-
-```bash
-python build_and_publish.py
-```
-
-This script will:
-1. Clean previous builds
-2. Build the package
-3. Check for issues
-4. Guide you through uploading to TestPyPI or PyPI
-
 ## Package Information
 
 - **Package Name**: `blitzcoder`
-- **Version**: 1.0.16
+- **Version**: Automatically incremented from the current package version or latest stable version tag
 - **Description**: AI-Powered Development Assistant
 - **Author**: BlitzCoder Team
 - **License**: MIT

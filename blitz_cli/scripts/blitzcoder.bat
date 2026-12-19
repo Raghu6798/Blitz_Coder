@@ -1,8 +1,14 @@
 @echo off
 REM BlitzCoder CLI Entry Point for Windows
 
-REM Get the directory where this batch file is located
+setlocal
 set SCRIPT_DIR=%~dp0
- 
-REM Add the src directory to the Python path and run the CLI
-python "%SCRIPT_DIR%..\src\blitzcoder\cli\cli_coder.py" %* 
+set PYTHONUTF8=1
+
+where python >nul 2>nul
+if %errorlevel%==0 (
+    python "%SCRIPT_DIR%blitzcoder" %*
+) else (
+    py -3 "%SCRIPT_DIR%blitzcoder" %*
+)
+endlocal

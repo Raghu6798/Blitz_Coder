@@ -27,7 +27,7 @@ COPY blitz_cli /app
 RUN pip install .   
 
 # Set the default entrypoint for the CLI
-ENTRYPOINT ["blitzcode"]
+ENTRYPOINT ["blitzcoder"]
 
 # Show help by default (optional)
 CMD ["--help"]

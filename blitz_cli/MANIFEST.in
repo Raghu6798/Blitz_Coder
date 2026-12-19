@@ -5,8 +5,8 @@ include pyproject.toml
 include setup.py
 include build_and_publish.py
 
-recursive-include blitz_cli/config/templates *
-recursive-include blitz_cli/scripts *
+recursive-include config/templates *
+recursive-include scripts *
 
 global-exclude *.pyc
 global-exclude *.pyo

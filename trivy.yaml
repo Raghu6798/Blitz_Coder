@@ -1,0 +1,23 @@
+# Trivy configuration for BlitzCoder pre-deployment filesystem & misconfig scans.
+exit-code: 1
+
+severity:
+  - HIGH
+  - CRITICAL
+
+scan:
+  scanners:
+    - vuln
+    - misconfig
+    - secret
+  skip-dirs:
+    - .git
+    - .venv
+    - venv
+    - __pycache__
+    - .pytest_cache
+    - build
+    - dist
+
+vulnerability:
+  ignore-unfixed: true

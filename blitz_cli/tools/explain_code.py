@@ -1,19 +1,11 @@
+"""Compatibility wrapper for `blitzcoder.tools.explain_code`."""
+
 import os
-from langchain_core.tools import tool
+import sys
 
-@tool
-def explain_code(path: str):
-    """
-    Reads a code file and returns an explanation of what it does.
-    """
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            code = f.read()
-        prompt = f"Explain what the following code does:\n\n{code}"
-        # response = gemini.invoke(prompt)
-        return f'path: {path}'
-    except Exception as e:
-        return f"Error: {e}"
+_s = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+if _s not in sys.path:
+    sys.path.insert(0, _s)
+from blitzcoder.tools.scaffolding import explain_code  # noqa: E402
 
-if __name__ == "__main__":
-    explain_code()
+__all__ = ["explain_code"]

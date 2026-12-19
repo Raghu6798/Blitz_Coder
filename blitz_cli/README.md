@@ -116,7 +116,6 @@ blitzcoder chat --google-api-key "your-api-key"
 │       └── graphapi.py           # Core LangGraph agent logic and state graph
 ├── tools/
 │   ├── scaffold_and_generate_files.py # High-level tool for project creation
-│   ├── run_shell_command_in_sandbox.py # Secure command execution tool
 │   └── ... (many other modular tools)
 ├── config/
 │   ├── settings.py
@@ -145,15 +144,10 @@ pip install -e ".[dev]"
 
 ### Quick Start
 1. Set up your API Keys
-BlitzCoder requires two API keys to function. It will prompt you for them on the first run, or you can set them as environment variables.
+BlitzCoder requires an API key to function. It will prompt you for it on the first run, or you can set it as an environment variable.
 Google Gemini API Key: For the core AI reasoning.
 ```
 export GOOGLE_API_KEY=your-gemini-api-key
-```
-E2B Sandbox API Key: For secure command execution. Get a free key at e2b.dev.
-
-```
-export E2B_API_KEY=your-e2b-api-key
 ```
 # Run tests
 pytest

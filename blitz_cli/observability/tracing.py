@@ -1,14 +1,14 @@
-import os 
-from dotenv import load_dotenv
+import os
+
 import requests
-
-from tenacity import retry,stop_after_attempt,wait_fixed,retry_if_exception_type
-
-load_dotenv()
-
-from langfuse.langchain import CallbackHandler
+from dotenv import load_dotenv
 from langfuse import Langfuse
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fixed
 
+try:
+    from langfuse.langchain import CallbackHandler  # type: ignore[assignment]
+except ImportError:
+    CallbackHandler = None  # type: ignore[assignment]
 
 
 @retry(
@@ -17,11 +17,17 @@ from langfuse import Langfuse
     retry=retry_if_exception_type((requests.exceptions.RequestException,)),
     reraise=True,
 )
-def init_langfuse():
+def init_langfuse() -> Langfuse:
+    try:
+        load_dotenv()
+    except OSError:
+        pass
     return Langfuse(
         public_key=os.getenv("LANGFUSE_PUBLIC_KEY"),
         secret_key=os.getenv("LANGFUSE_SECRET_KEY"),
         host="https://us.cloud.langfuse.com",
     )
 
-print(init_langfuse())
+
+if __name__ == "__main__":
+    print(init_langfuse())

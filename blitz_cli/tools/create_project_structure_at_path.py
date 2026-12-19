@@ -1,26 +1,11 @@
+"""Compatibility wrapper for `blitzcoder.tools.create_project_structure_at_path`."""
+
 import os
-from langchain_core.tools import tool
+import sys
 
+_s = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+if _s not in sys.path:
+    sys.path.insert(0, _s)
+from blitzcoder.tools.scaffolding import create_project_structure_at_path  # noqa: E402
 
-@tool
-def create_project_structure_at_path(tree_structure: str, sub_root_dir: str) -> str:
-    """
-    Generates and executes a Python script to create the project folder structure at the given sub-root directory.
-    """
-    try:
-        script = generate_folder_creation_script(tree_structure)
-        # Change to the target directory
-        os.makedirs(sub_root_dir, exist_ok=True)
-        cwd = os.getcwd()
-        os.chdir(sub_root_dir)
-        # Execute the script in the context of the sub_root_dir
-        exec(script, {"os": os, "__name__": "__main__"})
-        os.chdir(cwd)  # Return to original directory
-        return f"Project structure created at {sub_root_dir}"
-    except Exception as e:
-        show_error(f"Error creating project structure: {e}")
-        return f"Error creating project structure: {e}"
-
-
-if __name__ == "__main__":
-    create_project_structure_at_path()
+__all__ = ["create_project_structure_at_path"]

@@ -94,7 +94,7 @@ python CLI_coder.py --help
     - Set your `GOOGLE_API_KEY` in the environment.
       ```sh
       export GOOGLE_API_KEY=<your_google_api_key>
-      blitzcode agent --model gemini-2.0-flash
+      blitzcode agent --model gemini-3.8-flash
       ```
 - **Other Models:**
     - See the CLI help for supported models and required keys.

@@ -1,22 +1,11 @@
+"""Compatibility wrapper for `blitzcoder.tools.change_directory`."""
+
 import os
-from langchain_core.tools import tool
+import sys
 
-@tool
-def change_directory(path):
-    """
-    Change the current working directory to the specified path.
+_s = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+if _s not in sys.path:
+    sys.path.insert(0, _s)
+from blitzcoder.tools.filesystem import change_directory  # noqa: E402
 
-    Args:
-        path (str): The target directory path to change to.
-
-    Returns:
-        str: The new current working directory after the change.
-    """
-    try:
-        os.chdir(path)
-        return os.getcwd()
-    except Exception as e:
-        return f"Error: {e}"
-
-if __name__ == "__main__":
-    change_directory()
+__all__ = ["change_directory"]

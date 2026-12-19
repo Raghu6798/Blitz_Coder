@@ -1,5 +1,6 @@
 import os
-from setuptools import setup, find_packages
+
+from setuptools import find_packages, setup
 
 here = os.path.abspath(os.path.dirname(__file__))
 readme_path = os.path.join(here, "README.md")
@@ -12,14 +13,14 @@ except Exception:
 
 setup(
     name="blitzcoder",
-    version="1.0.16",
+    version="1.0.22",
     description="AI-powered development assistant for code generation, refactoring, and project management",
     long_description=long_description,
     long_description_content_type="text/markdown",
     author="BlitzCoder Team",
     author_email="raghunandanerukulla@gmail.com",
     url="https://github.com/Raghu6798/Blitz_Coder",
-    packages=find_packages(where="src") + find_packages(where="."),
+    packages=find_packages(where="src"),
     package_dir={"": "src"},
     include_package_data=True,
     install_requires=[
@@ -36,7 +37,9 @@ setup(
         "click-help-colors>=0.9.4",
         "rich>=14.0.0",
         "langfuse>=3.0.5",
-        "e2b-code-interpreter>=1.5.2"
+        "tenacity>=8.0.0",
+        "huggingface-hub>=0.33.1",
+        "mem0ai>=0.1.111",
     ],
     python_requires=">=3.9",
     entry_points={

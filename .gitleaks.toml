@@ -1,0 +1,20 @@
+title = "BlitzCoder Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlist]]
+description = "Ignore test fixtures, documentation placeholders, and scanner config"
+paths = [
+    '''^blitz_cli/tests/.*''',
+    '''^\.gitleaks\.toml$''',
+    '''^blitz_cli/PYPI_PUBLISHING\.md$''',
+    '''^blitz_cli/README\.md$''',
+    '''^README\.md$''',
+]
+regexes = [
+    '''your-(?:api|gemini-api)-key(?:-here)?''',
+    '''pypi-your-(?:test-)?api-token-here''',
+    '''YOUR_API_KEY''',
+    '''<your_(?:groq|google)_api_key>''',
+]

@@ -1,0 +1,179 @@
+name: Release to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  create-release-tag:
+    name: Increment patch version and create tag
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+    steps:
+      - name: Checkout main and fetch tags
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Configure release commit identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Increment patch version, commit, and tag
+        id: release
+        run: |
+          latest_tag="$(git tag --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+          current_version="$(grep -m1 '^version = "' blitz_cli/pyproject.toml | cut -d '"' -f 2)"
+          base_version="$current_version"
+
+          if [ -n "$latest_tag" ]; then
+            latest_version="${latest_tag#v}"
+            base_version="$(printf '%s\n%s\n' "$base_version" "$latest_version" | sort -V | tail -n 1)"
+          fi
+
+          if [[ ! "$base_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Cannot increment invalid version: $base_version"
+            exit 1
+          fi
+
+          major="${BASH_REMATCH[1]}"
+          minor="${BASH_REMATCH[2]}"
+          patch="${BASH_REMATCH[3]}"
+          next_version="${major}.${minor}.$((10#$patch + 1))"
+
+          python - "$next_version" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          version = sys.argv[1]
+          replacements = {
+              Path("blitz_cli/pyproject.toml"): (
+                  r'(?m)^version = "[^"]+"$',
+                  f'version = "{version}"',
+              ),
+              Path("blitz_cli/setup.py"): (
+                  r'(?m)^    version="[^"]+",$',
+                  f'    version="{version}",',
+              ),
+              Path("blitz_cli/src/__init__.py"): (
+                  r'(?m)^__version__ = "[^"]+"$',
+                  f'__version__ = "{version}"',
+              ),
+              Path("blitz_cli/src/blitzcoder/__init__.py"): (
+                  r'(?m)^__version__ = "[^"]+"$',
+                  f'__version__ = "{version}"',
+              ),
+              Path("blitz_cli/src/blitzcoder/cli/__init__.py"): (
+                  r'(?m)^__version__ = "[^"]+"$',
+                  f'__version__ = "{version}"',
+              ),
+          }
+
+          for path, (pattern, replacement) in replacements.items():
+              content = path.read_text(encoding="utf-8")
+              updated, count = re.subn(pattern, replacement, content)
+              if count != 1:
+                  raise SystemExit(
+                      f"Expected one version in {path}, found {count}."
+                  )
+              path.write_text(updated, encoding="utf-8")
+          PY
+
+          git add blitz_cli/pyproject.toml blitz_cli/setup.py blitz_cli/src/__init__.py blitz_cli/src/blitzcoder/__init__.py blitz_cli/src/blitzcoder/cli/__init__.py
+          git commit -m "chore: release v${next_version}"
+          tag="v${next_version}"
+          git push origin HEAD:main
+          git push origin "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch release checks and publishing for the new tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG"
+
+  pre-deployment-checks:
+    name: Pre-Deployment CI & Security Gates
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  build-package:
+    name: Build & Verify Distributions
+    needs: pre-deployment-checks
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          working-directory: blitz_cli
+          cache-dependency-glob: pyproject.toml
+
+      - name: Build wheel and sdist
+        working-directory: blitz_cli
+        run: uv build --wheel --sdist
+
+      - name: Check distribution metadata with twine
+        working-directory: blitz_cli
+        run: uvx twine check dist/*
+
+      - name: Scan built artifacts with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: blitz_cli/dist
+          trivy-config: trivy.yaml
+
+      - name: Upload release distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf3d22962f4752f3646cd9 # v7
+        with:
+          name: pypi-dist
+          path: blitz_cli/dist/*
+          if-no-files-found: error
+
+  publish-pypi:
+    name: Publish to PyPI (OIDC Trusted Publishing)
+    needs: build-package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/blitzcoder
+    permissions:
+      id-token: write
+    steps:
+      - name: Download release distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pypi-dist
+          path: dist
+
+      - name: Publish package to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
