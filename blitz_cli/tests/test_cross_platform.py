@@ -148,8 +148,8 @@ def test_resolve_shell_spec_windows():
         patch.object(platform_utils, "is_windows", return_value=True),
         patch("blitzcoder.platform_utils.shutil.which") as mock_which,
     ):
-        mock_which.side_effect = (
-            lambda name: r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+        mock_which.side_effect = lambda name: (
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
             if name == "powershell.exe"
             else None
         )
