@@ -110,7 +110,7 @@ jobs:
   pre-deployment-checks:
     name: Pre-Deployment CI & Security Gates
     if: startsWith(github.ref, 'refs/tags/v')
-    uses: ./.github/workflows/ci.yml
+    uses: $/.github/workflows/ci.yml
     permissions:
       contents: read
 
@@ -131,9 +131,8 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
-          enable-cache: true
+          enable-cache: false
           working-directory: blitz_cli
-          cache-dependency-glob: pyproject.toml
 
       - name: Build wheel and sdist
         working-directory: blitz_cli
@@ -151,7 +150,7 @@ jobs:
           trivy-config: trivy.yaml
 
       - name: Upload release distributions
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf3d22962f4752f3646cd9 # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pypi-dist
           path: blitz_cli/dist/*
