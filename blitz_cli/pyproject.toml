@@ -21,20 +21,19 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Software Development :: Code Generators",
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "python-dotenv>=0.0.1",
     "langgraph>=0.4.9",
     "langchain-groq>=0.3.4",
     "langchain-sambanova>=0.1.5",
-    "langchain>=0.3.26",
+    "langchain>=0.3.85",
     "pydantic-settings>=2.0.0",
     "loguru>=0.7.3",
     "langchain-google-genai>=2.1.5",
@@ -45,7 +44,7 @@ dependencies = [
     "langfuse>=3.0.5",
     "langchain-huggingface>=0.3.0",
     "huggingface-hub>=0.33.1",
-    "sentence-transformers>=4.1.0",
+    "sentence-transformers>=5.6.0",
     "tenacity>=8.0.0",
 ]
 
