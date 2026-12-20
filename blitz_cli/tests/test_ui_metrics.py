@@ -27,7 +27,7 @@ if str(SRC_DIR) not in sys.path:
 if str(BLITZ_CLI_ROOT) not in sys.path:
     sys.path.insert(0, str(BLITZ_CLI_ROOT))
 
-from blitzcoder import agent, ui  # noqa: E402
+from blitzcoder import agent, platform_utils, ui  # noqa: E402
 from blitzcoder.cli import cli  # noqa: E402
 
 
@@ -286,6 +286,148 @@ def test_search_memories_renders_rich_output():
     table_out = buf.getvalue()
     assert "Memories for 'FastAPI' (1)" in table_out
     assert "FastAPI REST API" in table_out
+
+
+def test_print_shell_command_renders_prompts_and_handles_brackets():
+    """Shell command panels adapt prompt prefixes and survive Rich markup brackets."""
+    test_console, buf = _capture_console(width=100)
+    with patch.object(ui, "console", test_console):
+        ui.print_shell_command(
+            "Get-ChildItem [a-z]*\nWrite-Output '[ok]'",
+            shell_label="PowerShell",
+            cwd="C:\\repo",
+        )
+        ui.print_shell_command("ls -la", shell_label="Shell (bash)")
+        ui.print_shell_command("dir", shell_label="CMD")
+
+    output = buf.getvalue()
+    assert "⚡ PowerShell" in output
+    assert "PS> Get-ChildItem [a-z]*" in output
+    assert "Write-Output '[ok]'" in output
+    assert "cwd: C:\\repo" in output
+    assert "⚡ Shell (bash)" in output
+    assert "$ ls -la" in output
+    assert "⚡ CMD" in output
+    assert "> dir" in output
+
+
+def test_run_agent_with_memory_displays_shell_and_powershell_commands():
+    """Agent execution displays PowerShell/shell commands invoked via tool calls."""
+    executed: list[str] = []
+
+    @tool
+    def run_persistent_shell(command: str, timeout: int = 30) -> str:
+        """Execute command in persistent shell."""
+        executed.append(command)
+        return "ok-ps"
+
+    @tool
+    def run_shell_commands(
+        command: str, cwd: Optional[str] = None, timeout: int = 60
+    ) -> str:
+        """Execute one-off shell command."""
+        executed.append(command)
+        return "ok-sh"
+
+    class ShellCallingModel(BaseChatModel):
+        step: int = 0
+
+        @property
+        def _llm_type(self) -> str:
+            return "dummy-shell"
+
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            raise NotImplementedError
+
+        def _stream(
+            self,
+            messages: List[BaseMessage],
+            stop=None,
+            run_manager: Optional[CallbackManagerForLLMRun] = None,
+            **kwargs,
+        ) -> Iterator[ChatGenerationChunk]:
+            import json
+
+            self.step += 1
+            if self.step == 1:
+                ps_args = {"command": "Get-ChildItem -Force"}
+                sh_args = {"command": "git status --short", "cwd": "/tmp/app"}
+                chunk = ChatGenerationChunk(
+                    message=AIMessageChunk(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": "run_persistent_shell",
+                                "args": ps_args,
+                                "id": "c1",
+                            },
+                            {"name": "run_shell_commands", "args": sh_args, "id": "c2"},
+                        ],
+                        tool_call_chunks=[
+                            {
+                                "name": "run_persistent_shell",
+                                "args": json.dumps(ps_args),
+                                "id": "c1",
+                                "index": 0,
+                            },
+                            {
+                                "name": "run_shell_commands",
+                                "args": json.dumps(sh_args),
+                                "id": "c2",
+                                "index": 1,
+                            },
+                        ],
+                    )
+                )
+                if run_manager:
+                    run_manager.on_llm_new_token("", chunk=chunk)
+                yield chunk
+                return
+
+            chunk = ChatGenerationChunk(
+                message=AIMessageChunk(
+                    content="Checked directory and git status.",
+                    usage_metadata={
+                        "input_tokens": 5,
+                        "output_tokens": 8,
+                        "total_tokens": 13,
+                    },
+                )
+            )
+            if run_manager:
+                run_manager.on_llm_new_token(
+                    "Checked directory and git status.", chunk=chunk
+                )
+            yield chunk
+
+        def bind_tools(self, tools, **kwargs):
+            return self
+
+    ps_spec = platform_utils.ShellSpec(
+        executable="powershell.exe",
+        args=("powershell.exe", "-NoLogo", "-NoExit", "-Command", "-"),
+        family="powershell",
+    )
+    test_console, buf = _capture_console(width=100)
+    graph = agent.build_semantic_graph(
+        tools=[run_persistent_shell, run_shell_commands], store=InMemoryStore()
+    )
+    with (
+        patch.object(ui, "console", test_console),
+        patch.object(agent, "resolve_shell_spec", return_value=ps_spec),
+        patch.object(agent, "is_windows", return_value=True),
+        patch.object(agent, "get_gemini_model", return_value=ShellCallingModel()),
+    ):
+        agent.run_agent_with_memory("Inspect workspace", graph=graph)
+
+    assert executed == ["Get-ChildItem -Force", "git status --short"]
+    output = buf.getvalue()
+    assert "⚡ PowerShell" in output
+    assert "PS> Get-ChildItem -Force" in output
+    assert "⚡ Shell (cmd)" in output
+    assert "> git status --short" in output
+    assert "cwd: /tmp/app" in output
+    assert "Checked directory and git status." in output
 
 
 def test_chat_skips_blank_input_and_exits_cleanly():

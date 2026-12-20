@@ -150,6 +150,76 @@ def print_agent_response(
     console.print(build_agent_response_panel(text, title=title, metrics=metrics))
 
 
+def _shell_prompt_prefix(shell_label: str) -> str:
+    """Return a clean prompt prefix matching the active shell label."""
+    normalized = shell_label.lower()
+    if "powershell" in normalized:
+        return "PS> "
+    if "cmd" in normalized:
+        return "> "
+    return "$ "
+
+
+def build_shell_command_panel(
+    command: str,
+    *,
+    shell_label: str = "PowerShell",
+    cwd: Optional[str] = None,
+    panel_width: Optional[int] = None,
+) -> Panel:
+    """Build a styled Rich panel displaying a shell/PowerShell command run by the agent."""
+    prefix = _shell_prompt_prefix(shell_label)
+    lines = command.strip().splitlines() or [command.strip()]
+    body = Text(overflow="fold")
+    for idx, line in enumerate(lines):
+        if idx > 0:
+            body.append("\n")
+        body.append(prefix if idx == 0 else " " * len(prefix), style="bold orange1")
+        body.append(line, style="bold white")
+
+    title = Text(f"⚡ {shell_label}", style="bold cyan")
+    subtitle = Text(f"cwd: {cwd}", style="dim") if cwd else None
+    if panel_width is not None:
+        return Panel(
+            body,
+            title=title,
+            subtitle=subtitle,
+            subtitle_align="right",
+            border_style="cyan",
+            width=panel_width,
+            expand=False,
+            padding=(0, 1),
+        )
+    return Panel.fit(
+        body,
+        title=title,
+        subtitle=subtitle,
+        subtitle_align="right",
+        border_style="cyan",
+        padding=(0, 1),
+    )
+
+
+def print_shell_command(
+    command: str,
+    *,
+    shell_label: str = "PowerShell",
+    cwd: Optional[str] = None,
+    target_console: Optional[Console] = None,
+) -> None:
+    """Display a shell/PowerShell command executed by the agent."""
+    if not command.strip():
+        return
+    active_console = target_console if target_console is not None else console
+    active_console.print(
+        build_shell_command_panel(
+            command,
+            shell_label=shell_label,
+            cwd=cwd,
+        )
+    )
+
+
 def print_response_metrics(metrics: ResponseMetrics) -> None:
     """Display response TTFT and TPS metrics as a compact Rich summary bar."""
     tok_prefix = "~" if metrics.is_estimated else ""

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import ast
+import json
+import os
 import threading
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any, List, Optional
+from typing import Any, Callable, List, Optional
 
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import (
@@ -35,7 +38,7 @@ from rich.text import Text
 from blitzcoder import ui as _ui
 from blitzcoder.common import LazyHuggingFaceEmbeddings, extract_text_content
 from blitzcoder.llm import DEFAULT_MODEL, get_gemini_model
-from blitzcoder.platform_utils import get_panel_width
+from blitzcoder.platform_utils import get_panel_width, is_windows, resolve_shell_spec
 from blitzcoder.prompts import build_system_prompt
 from blitzcoder.tools import get_all_tools
 from blitzcoder.ui import (
@@ -44,6 +47,7 @@ from blitzcoder.ui import (
     console,
     print_agent_response,
     print_response_metrics,
+    print_shell_command,
     show_info,
 )
 
@@ -194,19 +198,93 @@ def _compute_runs_tps(
     return tps, duration
 
 
+_SHELL_TOOL_NAMES = frozenset(
+    {"run_persistent_shell", "windows_powershell_command", "run_shell_commands"}
+)
+
+
+def _resolve_shell_label(tool_name: str) -> str:
+    """Return a concise human-readable shell name for a shell tool call."""
+    if tool_name == "run_shell_commands":
+        return "Shell (cmd)" if is_windows() else "Shell (sh)"
+    spec = resolve_shell_spec()
+    if spec.family == "powershell":
+        return "PowerShell"
+    if spec.family == "cmd":
+        return "CMD"
+    return f"Shell ({os.path.basename(spec.executable)})"
+
+
+def _parse_tool_inputs(
+    input_str: str, inputs: Optional[dict[str, Any]]
+) -> dict[str, Any]:
+    """Extract normalized key/value arguments from LangChain tool callback inputs."""
+    if isinstance(inputs, dict):
+        return inputs
+    text = (input_str or "").strip()
+    if not text:
+        return {}
+    if text.startswith("{") and text.endswith("}"):
+        for parser in (json.loads, ast.literal_eval):
+            try:
+                parsed = parser(text)
+                if isinstance(parsed, dict):
+                    return parsed
+            except Exception:
+                pass
+    return {"command": text}
+
+
+def _extract_shell_command_details(
+    tool_name: str, input_str: str, inputs: Optional[dict[str, Any]]
+) -> Optional[tuple[str, str, Optional[str]]]:
+    """Return (command, shell_label, cwd) for shell tool invocations, else None."""
+    if tool_name not in _SHELL_TOOL_NAMES:
+        return None
+    parsed = _parse_tool_inputs(input_str, inputs)
+    raw_cmd = parsed.get("command")
+    if not isinstance(raw_cmd, str) or not raw_cmd.strip():
+        return None
+    raw_cwd = parsed.get("cwd")
+    cwd = str(raw_cwd).strip() if isinstance(raw_cwd, str) and raw_cwd.strip() else None
+    return raw_cmd.strip(), _resolve_shell_label(tool_name), cwd
+
+
+def _compact_command_preview(command: str, max_len: int = 56) -> str:
+    """Collapse a potentially multi-line command into a single-line status preview."""
+    first_line = " ".join(command.strip().splitlines()[:1]).strip()
+    if len(first_line) <= max_len:
+        return first_line
+    return f"{first_line[: max_len - 3].rstrip()}..."
+
+
 class _ResponseTracker(BaseCallbackHandler):
     """Thread-safe callback tracker capturing live status, TTFT (ms), and TPS."""
 
-    def __init__(self, turn_start: float) -> None:
+    def __init__(
+        self,
+        turn_start: float,
+        *,
+        on_shell_command: Optional[Callable[[str, str, Optional[str]], None]] = None,
+    ) -> None:
         super().__init__()
         self.turn_start = turn_start
         self._lock = threading.Lock()
         self._runs: dict[Any, _RunTiming] = {}
         self._completed_text_runs: list[_RunTiming] = []
+        self._displayed_tool_runs: set[Any] = set()
+        self._on_shell_command = on_shell_command
         self._status = "Preparing context and waiting for Gemini..."
         self._output_text = ""
         self._first_response_ttft_ms: Optional[float] = None
         self._response_finished_at: Optional[float] = None
+
+    def set_shell_command_handler(
+        self, handler: Optional[Callable[[str, str, Optional[str]], None]]
+    ) -> None:
+        """Attach or detach the callback used to display executed shell commands."""
+        with self._lock:
+            self._on_shell_command = handler
 
     def on_chain_start(
         self,
@@ -249,11 +327,26 @@ class _ResponseTracker(BaseCallbackHandler):
         input_str: str,
         *,
         run_id: Any,
+        inputs: Optional[dict[str, Any]] = None,
         **kwargs: Any,
     ) -> Any:
         tool_name = (serialized or {}).get("name") or "tool"
+        shell_details = _extract_shell_command_details(tool_name, input_str, inputs)
+        handler: Optional[Callable[[str, str, Optional[str]], None]] = None
+
         with self._lock:
-            self._status = f"Running tool: {tool_name}..."
+            if shell_details is not None:
+                command, shell_label, cwd = shell_details
+                preview = _compact_command_preview(command)
+                self._status = f"Running {shell_label}: {preview}"
+                if run_id not in self._displayed_tool_runs:
+                    self._displayed_tool_runs.add(run_id)
+                    handler = self._on_shell_command
+            else:
+                self._status = f"Running tool: {tool_name}..."
+
+        if handler is not None and shell_details is not None:
+            handler(*shell_details)
 
     def on_tool_end(self, output: Any, *, run_id: Any, **kwargs: Any) -> Any:
         with self._lock:
@@ -598,41 +691,54 @@ def run_agent_with_memory(
         refresh_per_second=12,
         vertical_overflow="ellipsis",
     ) as live:
-        for chunk, metadata in active_graph.stream(
-            {"messages": [HumanMessage(content=query)]},
-            config=config,
-            stream_mode="messages",
-        ):
-            node = (
-                metadata.get("langgraph_node") if isinstance(metadata, dict) else None
+        tracker.set_shell_command_handler(
+            lambda cmd, shell_label, cwd: print_shell_command(
+                cmd,
+                shell_label=shell_label,
+                cwd=cwd,
+                target_console=live.console,
             )
-            if node == "update_memory" or not isinstance(chunk, AIMessage):
-                continue
-
-            fallback_tokens += _extract_output_tokens(chunk)
-            text = extract_text_content(chunk.content)
-            if not text:
-                continue
-
-            now = _now()
-            if fallback_first_text_at is None:
-                fallback_first_text_at = now
-            fallback_last_text_at = now
-
-            msg_id = str(getattr(chunk, "id", None) or "__default__")
-            if (
-                output_buffer
-                and last_msg_id is not None
-                and msg_id != last_msg_id
-                and not output_buffer.endswith(("\n", " "))
-                and not text.startswith(("\n", " "))
+        )
+        try:
+            for chunk, metadata in active_graph.stream(
+                {"messages": [HumanMessage(content=query)]},
+                config=config,
+                stream_mode="messages",
             ):
-                output_buffer += "\n\n"
-            last_msg_id = msg_id
-            output_buffer += text
+                node = (
+                    metadata.get("langgraph_node")
+                    if isinstance(metadata, dict)
+                    else None
+                )
+                if node == "update_memory" or not isinstance(chunk, AIMessage):
+                    continue
 
-            tracker.set_stream_progress(output_buffer, fallback_first_text_at)
-            live.refresh()
+                fallback_tokens += _extract_output_tokens(chunk)
+                text = extract_text_content(chunk.content)
+                if not text:
+                    continue
+
+                now = _now()
+                if fallback_first_text_at is None:
+                    fallback_first_text_at = now
+                fallback_last_text_at = now
+
+                msg_id = str(getattr(chunk, "id", None) or "__default__")
+                if (
+                    output_buffer
+                    and last_msg_id is not None
+                    and msg_id != last_msg_id
+                    and not output_buffer.endswith(("\n", " "))
+                    and not text.startswith(("\n", " "))
+                ):
+                    output_buffer += "\n\n"
+                last_msg_id = msg_id
+                output_buffer += text
+
+                tracker.set_stream_progress(output_buffer, fallback_first_text_at)
+                live.refresh()
+        finally:
+            tracker.set_shell_command_handler(None)
 
     metrics = tracker.finalize(
         output_buffer,
