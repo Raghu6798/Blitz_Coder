@@ -332,7 +332,7 @@ sqlalchemy==2.1.10
     # via mem0ai
 sympy==1.14.0
     # via torch
-tenacity==9.1.4
+tenacity==9.2.1
     # via
     #   blitzcoder (pyproject.toml)
     #   google-genai
