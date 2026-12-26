@@ -339,7 +339,7 @@ tenacity==9.1.4
     #   langchain-core
 threadpoolctl==3.8.0
     # via scikit-learn
-tokenizers==0.23.3
+tokenizers==1.0.0
     # via
     #   langchain-huggingface
     #   sentence-transformers
